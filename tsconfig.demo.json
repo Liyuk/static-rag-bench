@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "outDir": "./docs/lib",
+    "rootDir": "./src",
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "include": [
+    "src/types.ts",
+    "src/corpus/frontmatter.ts",
+    "src/corpus/tokenizer.ts",
+    "src/corpus/chunker.ts",
+    "src/retrieval/bm25.ts",
+    "src/retrieval/dense.ts",
+    "src/retrieval/embedders.ts",
+    "src/retrieval/hybrid.ts",
+    "src/retrieval/router.ts",
+    "src/bench/budget.ts",
+    "src/bench/metrics.ts"
+  ]
+}
