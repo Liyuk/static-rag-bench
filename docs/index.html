@@ -16,44 +16,52 @@
         <div>
           <div class="brand-row">
             <h1>static-rag-bench</h1>
-            <span class="badge badge-accent">v1.0.0</span>
-            <span class="badge">Seed 20261214 · 32 Bilingual Docs · 48 Eval Cases</span>
+            <span class="badge badge-accent" id="version-badge">v1.1.0</span>
+            <span class="badge" id="seed-badge">Seed 20261214 · 32 Bilingual Docs · 48 Eval Cases</span>
           </div>
-          <p class="subtitle">
+          <p class="subtitle" id="header-subtitle">
             Offline, zero-LLM-judge retrieval ablation, abstention gate, routing contract, and Cloudflare free-tier explorer.
           </p>
         </div>
         <nav class="top-links" aria-label="Project documentation links">
-          <a class="top-link" href="https://github.com/Liyuk/static-rag-bench" target="_blank" rel="noreferrer">GitHub Repo</a>
-          <a class="top-link" href="./COMPETITIVE_LANDSCAPE.md">Landscape</a>
-          <a class="top-link" href="./PROJECT_STORY.md">Project Story</a>
+          <button class="top-link top-link-adopt" id="open-adopt-btn" type="button">
+            Deploy in 3 Steps
+          </button>
+          <a class="top-link" id="link-github" href="https://github.com/Liyuk/static-rag-bench" target="_blank" rel="noreferrer">GitHub Repo</a>
+          <a class="top-link" id="link-landscape" href="./COMPETITIVE_LANDSCAPE.md">Landscape</a>
+          <a class="top-link" id="link-story" href="./PROJECT_STORY.md">Project Story</a>
+          <div class="lang-toggle" role="group" id="lang-toggle" aria-label="Switch UI language between Chinese and English">
+            <button class="lang-btn" id="lang-btn-zh" data-lang="zh" type="button" aria-pressed="false">中文</button>
+            <span class="lang-sep" aria-hidden="true">/</span>
+            <button class="lang-btn active" id="lang-btn-en" data-lang="en" type="button" aria-pressed="true">EN</button>
+          </div>
         </nav>
       </header>
 
-      <section class="kpi-grid" aria-label="Frozen benchmark highlights">
+      <section class="kpi-grid" id="kpi-grid" aria-label="Frozen benchmark highlights">
         <div class="kpi-card">
-          <div class="kpi-label">Frozen Corpus (300c / 600c)</div>
+          <div class="kpi-label" id="kpi-label-corpus">Frozen Corpus (300c / 600c)</div>
           <div class="kpi-value" id="kpi-corpus">487 / 271 passages</div>
           <div class="kpi-sub" id="kpi-gzip">217.4 KB gzip (+10.6% vs 1200c)</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Hybrid RRF (k=60 @ 0.60)</div>
+          <div class="kpi-label" id="kpi-label-hybrid">Hybrid RRF (k=60 @ 0.60)</div>
           <div class="kpi-value" id="kpi-hybrid">100.0% Hit@1</div>
-          <div class="kpi-sub" id="kpi-evidence">90.0% Passage Evidence Hit@3 · MRR 1.000</div>
+          <div class="kpi-sub" id="kpi-evidence">90.0% Evid Hit@3 · MRR 1.000</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Abstention Precision (0.60)</div>
+          <div class="kpi-label" id="kpi-label-abstain">Abstention Precision (0.60)</div>
           <div class="kpi-value" id="kpi-abstain">100.0% Precision</div>
-          <div class="kpi-sub" id="kpi-oos">0.0% OOS False Retrieval (vs BM25 50.0%)</div>
+          <div class="kpi-sub" id="kpi-oos">0.0% OOS False (vs BM25 50.0%)</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">CF Free Vectorize (1024d)</div>
+          <div class="kpi-label" id="kpi-label-cf">CF Free Vectorize (1024d)</div>
           <div class="kpi-value" id="kpi-cf">28,709 queries/mo</div>
-          <div class="kpi-sub" id="kpi-aisearch">28.7× Cloudflare AI Search free cap (1k/mo)</div>
+          <div class="kpi-sub" id="kpi-aisearch">28.71× Cloudflare AI Search free cap (1k/mo)</div>
         </div>
       </section>
 
-      <div class="tabs" role="tablist" aria-label="Benchmark explorer views">
+      <div class="tabs" id="tablist" role="tablist" aria-label="Benchmark explorer views">
         <button class="tab-btn" role="tab" id="tab-btn-playground" aria-selected="true" aria-controls="panel-playground" data-tab="playground">
           1. Live Query Playground
         </button>
@@ -73,19 +81,20 @@
         <div class="card">
           <div class="controls-grid">
             <div class="field">
-              <label for="preset-select">Eval Preset (48 Labeled Cases)</label>
+              <label for="preset-select" id="label-preset-select">Eval Preset (48 Labeled Cases)</label>
               <select id="preset-select"></select>
             </div>
             <div class="field">
-              <label for="query-input">Live Bilingual Query (EN / 中文)</label>
+              <label for="query-input" id="label-query-input">Live Bilingual Query (EN / 中文)</label>
               <input id="query-input" type="text" placeholder="Type any English or Chinese query, #tag, or deictic question..." />
             </div>
             <button class="btn-primary" id="run-query-btn" type="button">Run Comparison</button>
           </div>
+          <div class="preset-desc" id="preset-desc"></div>
 
           <div class="control-row-secondary">
             <div class="field-inline">
-              <label for="locale-select">Locale</label>
+              <label for="locale-select" id="label-locale-select">Locale</label>
               <select id="locale-select">
                 <option value="auto">Auto-detect</option>
                 <option value="en">English (en)</option>
@@ -94,7 +103,7 @@
             </div>
 
             <div class="field-inline">
-              <label for="chunk-select">Chunk Size</label>
+              <label for="chunk-select" id="label-chunk-select">Chunk Size</label>
               <select id="chunk-select">
                 <option value="300">300 chars (487 passages)</option>
                 <option value="600">600 chars (271 passages)</option>
@@ -103,13 +112,13 @@
             </div>
 
             <div class="field-inline">
-              <label for="threshold-slider">Abstention Gate</label>
+              <label for="threshold-slider" id="label-threshold-slider">Abstention Gate</label>
               <input id="threshold-slider" type="range" min="0.40" max="0.80" step="0.05" value="0.60" />
               <span class="pill-val" id="threshold-val">0.60</span>
             </div>
 
             <div class="field-inline">
-              <label for="current-path-select">Current Path</label>
+              <label for="current-path-select" id="label-current-path-select">Current Path</label>
               <select id="current-path-select">
                 <option value="">None (Sitewide)</option>
               </select>
@@ -117,12 +126,12 @@
 
             <label class="field-inline">
               <input id="toggle-tag-bypass" type="checkbox" checked />
-              Tag / &le;12c Bypass
+              <span id="label-tag-bypass">Tag / &le;12c Bypass</span>
             </label>
 
             <label class="field-inline">
               <input id="toggle-pinning" type="checkbox" checked />
-              Current-Page Pinning
+              <span id="label-pinning">Current-Page Pinning</span>
             </label>
           </div>
         </div>
@@ -136,8 +145,8 @@
           <article class="strategy-col" id="col-bm25">
             <div class="strategy-header">
               <div>
-                <div class="strategy-title">Static BM25 + Field Boost</div>
-                <div class="strategy-subtitle">Varint inverted index · Okapi k1=1.2, b=0.75</div>
+                <div class="strategy-title" id="title-bm25">Static BM25 + Field Boost</div>
+                <div class="strategy-subtitle" id="sub-bm25">Varint inverted index · Okapi k1=1.2, b=0.75</div>
               </div>
               <span class="badge" id="badge-bm25">—</span>
             </div>
@@ -147,8 +156,10 @@
           <article class="strategy-col" id="col-dense">
             <div class="strategy-header">
               <div>
-                <div class="strategy-title">Dense Vector Cosine</div>
-                <div class="strategy-subtitle">256d deterministic bilingual · Gate &ge; <span class="gate-label">0.60</span></div>
+                <div class="strategy-title" id="title-dense">Dense Vector Cosine</div>
+                <div class="strategy-subtitle" id="sub-dense">
+                  <span id="sub-dense-prefix">256d deterministic bilingual · Gate &ge; </span><span class="gate-label">0.60</span>
+                </div>
               </div>
               <span class="badge" id="badge-dense">—</span>
             </div>
@@ -158,22 +169,24 @@
           <article class="strategy-col" id="col-hybrid">
             <div class="strategy-header">
               <div>
-                <div class="strategy-title">Hybrid RRF (k=60)</div>
-                <div class="strategy-subtitle">1/(60+rank) fusion + Gate &amp; Bypass Contracts</div>
+                <div class="strategy-title" id="title-hybrid">Hybrid RRF (k=60)</div>
+                <div class="strategy-subtitle" id="sub-hybrid">1/(60+rank) fusion + Gate &amp; Bypass Contracts</div>
               </div>
               <span class="badge" id="badge-hybrid">—</span>
             </div>
             <div class="strategy-body" id="body-hybrid"></div>
           </article>
         </div>
+
+        <p class="tab-footnote" id="footnote-playground"></p>
       </section>
 
       <!-- TAB 2: ABLATION MATRIX -->
       <section class="panel" id="panel-matrix" role="tabpanel" aria-labelledby="tab-btn-matrix">
         <div class="card split-bar">
-          <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
+          <div class="split-controls">
             <div class="field-inline">
-              <label for="matrix-split">Eval Split</label>
+              <label for="matrix-split" id="label-matrix-split">Eval Split</label>
               <select id="matrix-split">
                 <option value="all">All (48 cases: Dev + Holdout)</option>
                 <option value="holdout">Locked Holdout Only</option>
@@ -181,7 +194,7 @@
               </select>
             </div>
             <div class="field-inline">
-              <label for="matrix-chunk">Chunk Filter</label>
+              <label for="matrix-chunk" id="label-matrix-chunk">Chunk Filter</label>
               <select id="matrix-chunk">
                 <option value="all">All Chunk Sizes (300 / 600 / 1200)</option>
                 <option value="300">300 chars (487 passages)</option>
@@ -190,26 +203,26 @@
               </select>
             </div>
           </div>
-          <span class="badge badge-accent">Zero LLM Judge · Deterministic Snapshot</span>
+          <span class="badge badge-accent" id="matrix-snapshot-badge">Zero LLM Judge · Deterministic Snapshot</span>
         </div>
 
         <div class="warning-banner" id="matrix-warning" hidden></div>
 
         <div class="charts-grid">
           <div class="chart-card">
-            <h2 class="chart-title">Abstention Threshold Curve (300c Chunk Snapshot)</h2>
+            <h2 class="chart-title" id="title-threshold-chart">Abstention Threshold Curve (300c Chunk Snapshot)</h2>
             <div class="chart-legend">
-              <span><span class="legend-dot" style="background:#0f766e;"></span>Hybrid RRF Hit@1 %</span>
-              <span><span class="legend-dot" style="background:#1d4ed8;"></span>Dense Evid Hit@3 %</span>
-              <span><span class="legend-dot" style="background:#b91c1c;"></span>OOS False Retrieval %</span>
+              <span><span class="legend-dot" style="background:#0f766e;"></span><span id="legend-hybrid-hit">Hybrid RRF Hit@1 %</span></span>
+              <span><span class="legend-dot" style="background:#1d4ed8;"></span><span id="legend-dense-evid">Dense Evid Hit@3 %</span></span>
+              <span><span class="legend-dot" style="background:#b91c1c;"></span><span id="legend-oos-false">OOS False Retrieval %</span></span>
             </div>
             <svg id="chart-threshold" viewBox="0 0 640 215" width="100%" height="215" role="img" aria-label="Abstention threshold trade-off chart"></svg>
           </div>
           <div class="chart-card">
-            <h2 class="chart-title">Passages vs Gzipped Inverted JSON (Chunk Sweep)</h2>
+            <h2 class="chart-title" id="title-chunk-chart">Passages vs Gzipped Inverted JSON (Chunk Sweep)</h2>
             <div class="chart-legend">
-              <span><span class="legend-dot" style="background:#1d4ed8;"></span>Passages Count</span>
-              <span><span class="legend-dot" style="background:#0f766e;"></span>Gzip Index KB</span>
+              <span><span class="legend-dot" style="background:#1d4ed8;"></span><span id="legend-passages">Passages Count</span></span>
+              <span><span class="legend-dot" style="background:#0f766e;"></span><span id="legend-gzip">Gzip Index KB</span></span>
             </div>
             <svg id="chart-chunk" viewBox="0 0 460 215" width="100%" height="215" role="img" aria-label="Chunk size vs gzip footprint chart"></svg>
           </div>
@@ -219,42 +232,44 @@
           <table>
             <thead>
               <tr>
-                <th>Chunk</th>
-                <th>Passages</th>
-                <th>Gzip KB</th>
-                <th class="left">Strategy</th>
-                <th>Gate</th>
-                <th>Hit@1</th>
-                <th>Recall@3</th>
-                <th>MRR@5</th>
-                <th>nDCG@5</th>
-                <th>Evid Hit@3</th>
-                <th>OOS False %</th>
-                <th>Abstain Prec</th>
+                <th id="th-m-chunk">Chunk</th>
+                <th id="th-m-passages">Passages</th>
+                <th id="th-m-gzip">Gzip KB</th>
+                <th class="left" id="th-m-strategy">Strategy</th>
+                <th id="th-m-gate">Gate</th>
+                <th id="th-m-hit1">Hit@1</th>
+                <th id="th-m-recall3">Recall@3</th>
+                <th id="th-m-mrr5">MRR@5</th>
+                <th id="th-m-ndcg5">nDCG@5</th>
+                <th id="th-m-evid3">Evid Hit@3</th>
+                <th id="th-m-oos">OOS False %</th>
+                <th id="th-m-abstain">Abstain Prec</th>
               </tr>
             </thead>
             <tbody id="matrix-tbody"></tbody>
           </table>
         </div>
+
+        <p class="tab-footnote" id="footnote-matrix"></p>
       </section>
 
       <!-- TAB 3: CLOUDFLARE BUDGET SIMULATOR -->
       <section class="panel" id="panel-budget" role="tabpanel" aria-labelledby="tab-btn-budget">
         <div class="budget-layout">
           <div class="card">
-            <h2 class="chart-title" style="margin-bottom:10px;">Workload Parameters</h2>
+            <h2 class="chart-title" id="title-budget-params" style="margin-bottom:10px;">Workload Parameters</h2>
             <div class="preset-strip">
-              <button class="btn-secondary budget-preset" type="button" data-passages="487" data-dims="1024">Demo 300c (487)</button>
-              <button class="btn-secondary budget-preset" type="button" data-passages="795" data-dims="1024">Liyuk Blog (795)</button>
-              <button class="btn-secondary budget-preset" type="button" data-passages="3187" data-dims="1024">Full Corpus (3,187)</button>
+              <button class="btn-secondary budget-preset" id="b-preset-demo" type="button" data-passages="487" data-dims="1024">Demo 300c (487)</button>
+              <button class="btn-secondary budget-preset" id="b-preset-liyuk" type="button" data-passages="795" data-dims="1024">Liyuk Blog (795)</button>
+              <button class="btn-secondary budget-preset" id="b-preset-full" type="button" data-passages="3187" data-dims="1024">Full Corpus (3,187)</button>
             </div>
             <div class="slider-group">
               <div class="slider-item">
-                <label for="b-passages">Indexed Passages <span class="pill-val" id="b-passages-val">487</span></label>
+                <label for="b-passages"><span id="label-b-passages">Indexed Passages</span> <span class="pill-val" id="b-passages-val">487</span></label>
                 <input id="b-passages" type="range" min="100" max="6000" step="1" value="487" />
               </div>
               <div class="slider-item">
-                <label for="b-dims">Embedding Dimensions</label>
+                <label for="b-dims" id="label-b-dims">Embedding Dimensions</label>
                 <select id="b-dims" style="width:100%;">
                   <option value="384">384 dims (bge-small)</option>
                   <option value="768">768 dims (bge-base)</option>
@@ -263,22 +278,22 @@
                 </select>
               </div>
               <div class="slider-item">
-                <label for="b-new">Monthly New / Edited Passages <span class="pill-val" id="b-new-val">100</span></label>
+                <label for="b-new"><span id="label-b-new">Monthly New / Edited Passages</span> <span class="pill-val" id="b-new-val">100</span></label>
                 <input id="b-new" type="range" min="0" max="1000" step="25" value="100" />
               </div>
               <div class="slider-item">
-                <label for="b-queries">Expected Monthly Queries <span class="pill-val" id="b-queries-val">10,000</span></label>
+                <label for="b-queries"><span id="label-b-queries">Expected Monthly Queries</span> <span class="pill-val" id="b-queries-val">10,000</span></label>
                 <input id="b-queries" type="range" min="500" max="60000" step="500" value="10000" />
               </div>
               <div class="slider-item">
-                <label for="b-neurons">Workers AI Neurons / Query <span class="pill-val" id="b-neurons-val">5</span></label>
+                <label for="b-neurons"><span id="label-b-neurons">Workers AI Neurons / Query</span> <span class="pill-val" id="b-neurons-val">5</span></label>
                 <input id="b-neurons" type="range" min="2" max="15" step="1" value="5" />
               </div>
             </div>
           </div>
 
           <div class="card">
-            <h2 class="chart-title" style="margin-bottom:10px;">Cloudflare Free-Tier Ceiling Gauges</h2>
+            <h2 class="chart-title" id="title-budget-gauges" style="margin-bottom:10px;">Cloudflare Free-Tier Ceiling Gauges</h2>
             <div class="gauges-grid" id="budget-gauges"></div>
             <div class="budget-summary-banner" id="budget-banner"></div>
           </div>
@@ -286,37 +301,39 @@
 
         <div class="charts-grid">
           <div class="chart-card">
-            <h2 class="chart-title">Monthly Cost Break-Even: Custom Vectorize vs Cloudflare AI Search</h2>
+            <h2 class="chart-title" id="title-budget-breakeven">Monthly Cost Break-Even: Custom Vectorize vs Cloudflare AI Search</h2>
             <div class="chart-legend">
-              <span><span class="legend-dot" style="background:#0f766e;"></span>Custom Vectorize + Static Fallback ($0 within free caps)</span>
-              <span><span class="legend-dot" style="background:#b45309;"></span>Cloudflare AI Search ($0 up to 1k/mo, $0.75/1k after)</span>
+              <span><span class="legend-dot" style="background:#0f766e;"></span><span id="legend-budget-custom">Custom Vectorize + Static Fallback ($0 within free caps)</span></span>
+              <span><span class="legend-dot" style="background:#b45309;"></span><span id="legend-budget-aisearch">Cloudflare AI Search ($0 up to 1k/mo, $0.75/1k after)</span></span>
             </div>
             <svg id="chart-budget" viewBox="0 0 640 145" width="100%" height="145" role="img" aria-label="Monthly cost break-even chart"></svg>
           </div>
           <div class="chart-card">
-            <h2 class="chart-title">Dimension Capacity Table (at Current Passage Count)</h2>
+            <h2 class="chart-title" id="title-budget-dimtable">Dimension Capacity Table (at Current Passage Count)</h2>
             <table>
               <thead>
                 <tr>
-                  <th class="left">Dims</th>
-                  <th>Stored Dims</th>
-                  <th>5M Cap %</th>
-                  <th>Max Free Q/mo</th>
-                  <th>vs AI Search</th>
+                  <th class="left" id="th-b-dims">Dims</th>
+                  <th id="th-b-stored">Stored Dims</th>
+                  <th id="th-b-cap">5M Cap %</th>
+                  <th id="th-b-maxq">Max Free Q/mo</th>
+                  <th id="th-b-vsai">vs AI Search</th>
                 </tr>
               </thead>
               <tbody id="budget-dims-tbody"></tbody>
             </table>
           </div>
         </div>
+
+        <p class="tab-footnote" id="footnote-budget"></p>
       </section>
 
       <!-- TAB 4: ROUTING CONTRACTS -->
       <section class="panel" id="panel-contracts" role="tabpanel" aria-labelledby="tab-btn-contracts">
         <div class="card split-bar">
           <div>
-            <strong>Deterministic Static-Site Routing Contract Suite</strong>
-            <div class="strategy-subtitle">
+            <strong id="contracts-title">Deterministic Static-Site Routing Contract Suite</strong>
+            <div class="strategy-subtitle" id="contracts-subtitle">
               Verifies current-page pinning, tag &le;12c bypasses, and zero stale-passage leakage under hash drift or 503 outages.
             </div>
           </div>
@@ -325,8 +342,66 @@
           </div>
         </div>
         <div class="contracts-grid" id="contracts-grid"></div>
+        <p class="tab-footnote" id="footnote-contracts"></p>
       </section>
+
+      <footer class="site-footer">
+        <span id="footer-seed-note">static-rag-bench v1.1.0 · Deterministic Seed 20261214 · MIT License</span>
+        <div class="footer-links">
+          <a id="footer-repo-link" href="https://github.com/Liyuk/static-rag-bench" target="_blank" rel="noreferrer">Liyuk/static-rag-bench</a>
+          <span>·</span>
+          <a id="footer-astro-link" href="https://github.com/Liyuk/astro-fourfold" target="_blank" rel="noreferrer">Liyuk/astro-fourfold</a>
+          <span>·</span>
+          <a id="footer-notes-link" href="https://liyuk.com" target="_blank" rel="noreferrer">liyuk.com FIELD NOTES</a>
+        </div>
+      </footer>
     </main>
+
+    <!-- QUICK-ADOPTION 3-STEP DRAWER -->
+    <div class="drawer-backdrop" id="adopt-backdrop" hidden></div>
+    <aside
+      class="adopt-drawer"
+      id="adopt-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="adopt-title"
+      hidden
+    >
+      <div class="drawer-head">
+        <div>
+          <h2 class="drawer-title" id="adopt-title">Deploy to Astro / VitePress / Docs in 3 Steps</h2>
+          <p class="drawer-subtitle" id="adopt-subtitle"></p>
+        </div>
+        <button class="drawer-close" id="close-adopt-btn" type="button" aria-label="Close 3-step adoption guide">
+          &times;
+        </button>
+      </div>
+      <div class="drawer-body">
+        <div class="adopt-steps" id="adopt-steps"></div>
+        <div class="drawer-links-section">
+          <h3 class="drawer-links-heading" id="adopt-links-heading">Production Reference &amp; Field Notes</h3>
+          <div class="ref-links-grid">
+            <a class="ref-link-card" href="https://github.com/Liyuk/astro-fourfold" target="_blank" rel="noreferrer">
+              <strong id="ref-astro-title">Liyuk/astro-fourfold</strong>
+              <span id="ref-astro-desc"></span>
+            </a>
+            <a class="ref-link-card" href="https://liyuk.com" target="_blank" rel="noreferrer">
+              <strong id="ref-notes-title">liyuk.com · FIELD NOTES</strong>
+              <span id="ref-notes-desc"></span>
+            </a>
+            <a
+              class="ref-link-card"
+              href="https://github.com/Liyuk/static-rag-bench/blob/main/adapters/cloudflare-pages/chat.ts"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <strong id="ref-adapter-title">adapters/cloudflare-pages/chat.ts</strong>
+              <span id="ref-adapter-desc"></span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </aside>
 
     <script type="module" src="./app.js"></script>
   </body>

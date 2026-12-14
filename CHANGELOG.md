@@ -2,6 +2,13 @@
 
 All notable changes to `static-rag-bench` are documented in this file.
 
+## [1.1.0] - 2026-12-14
+
+### Added
+- **Full Bilingual Interactive UI (`src/demo/i18n.ts`, `docs/`)**: Added a `中文 / EN` header toggle and `?lang=zh|en` URL query parameter support with complete English and Simplified Chinese translations across all four explorer tabs (`Live Query Playground` / `实时检索对照`, `Ablation Matrix` / `切块与策略消融矩阵`, `CF Budget Simulator` / `Cloudflare 免费额度测算`, `Routing Contracts` / `路由契约验证`), KPI cards, preset selector descriptions, strategy comparison headers, routing badges, budget gauges, charts, and methodology footnotes.
+- **3-Step Quick-Adoption Drawer (`docs/index.html`, `docs/app.js`)**: Added a copy-ready bilingual **"Deploy to Astro / VitePress / Docs in 3 Steps"** drawer demonstrating `static-rag-bench ingest`, `static-rag-bench eval` pre-deploy gating, and mounting `adapters/cloudflare-pages/chat.ts`, with direct links to `Liyuk/astro-fourfold` and `https://liyuk.com` FIELD NOTES.
+- **Tests & Documentation**: Added `tests/i18n.test.ts` verifying EN/ZH dictionary key parity and `?lang=` resolution; updated `README.md`, `README.zh-CN.md`, `docs/PROJECT_STORY.md`, and bilingual screenshots (`hero.webp`, `hero-zh.webp`).
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

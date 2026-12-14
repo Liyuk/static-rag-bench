@@ -1,14 +1,16 @@
 # static-rag-bench
 
-[English README](./README.md) · [在线交互演示 (GitHub Pages)](https://liyuk.github.io/static-rag-bench/) · [竞品对比矩阵](./docs/COMPETITIVE_LANDSCAPE.md) · [项目故事](./docs/PROJECT_STORY.md)
+[English README](./README.md) · [在线交互演示 (中文)](https://liyuk.github.io/static-rag-bench/?lang=zh) · [Live Playground (EN)](https://liyuk.github.io/static-rag-bench/?lang=en) · [竞品对比矩阵](./docs/COMPETITIVE_LANDSCAPE.md) · [项目故事](./docs/PROJECT_STORY.md)
 
-**面向静态站点与边缘函数的零 LLM 裁判双语检索、拒答门槛、路由合同与 Cloudflare 免费额度评测工具。**
+**面向静态站点与边缘函数的零 LLM 裁判双语检索、拒答门槛、路由合同与 Cloudflare 免费额度评测工具（`v1.1.0`）。**
 
 静态搜索工具（Pagefind、MiniSearch）只解决词面查找；Python RAG 评测库（Ragas、DeepEval）需要付费调用大模型裁判，且对汉字双字词切分、静态索引 gzip 体积以及 Cloudflare Vectorize 的 500 万存储维度上限一无所知。`static-rag-bench` 让你在开通向量库之前先在本地跑清答案：
 
 > **你的双语静态站点到底需不需要在静态 BM25 之外接入向量或混合检索？余弦拒答门槛设多少才能压住无答案幻觉？索引和访问量能否留在 `$0` 免费边缘额度内？**
 
-![实时对比静态 BM25、稠密向量与混合 RRF 检索的交互演示](./docs/screenshots/hero.webp)
+![实时对比静态 BM25、稠密向量与混合 RRF 检索的中文交互演示](./docs/screenshots/hero-zh.webp)
+
+*交互演示页现已全面支持右上角 `中文 / EN` 一键切换与 `?lang=zh|en` 直达参数，并内置「**3 步快速接入**」抽屉（复制 `ingest`、`eval` 门禁与 `adapters/cloudflare-pages/chat.ts` 挂载代码，直达 [Liyuk/astro-fourfold](https://github.com/Liyuk/astro-fourfold) 与 [liyuk.com 工程笔记](https://liyuk.com)）。*
 
 ---
 
@@ -53,7 +55,7 @@
 git clone https://github.com/Liyuk/static-rag-bench.git
 cd static-rag-bench
 npm ci
-npm run check       # tsc --noEmit + 17 项单元与集成测试
+npm run check       # tsc --noEmit + 19 项单元与集成测试
 npm run build:demo  # 重新编译 docs/lib 与 docs/data/ 演示数据包
 ```
 

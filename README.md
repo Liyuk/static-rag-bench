@@ -1,14 +1,16 @@
 # static-rag-bench
 
-[中文说明](./README.zh-CN.md) · [Live Playground (GitHub Pages)](https://liyuk.github.io/static-rag-bench/) · [Competitive Landscape](./docs/COMPETITIVE_LANDSCAPE.md) · [Project Story](./docs/PROJECT_STORY.md)
+[中文说明](./README.zh-CN.md) · [Live Playground (EN)](https://liyuk.github.io/static-rag-bench/?lang=en) · [在线演示 (中文)](https://liyuk.github.io/static-rag-bench/?lang=zh) · [Competitive Landscape](./docs/COMPETITIVE_LANDSCAPE.md) · [Project Story](./docs/PROJECT_STORY.md)
 
-**Zero-LLM-judge bilingual retrieval, abstention gate, routing contract, and Cloudflare free-tier benchmark for static-site RAG.**
+**Zero-LLM-judge bilingual retrieval, abstention gate, routing contract, and Cloudflare free-tier benchmark for static-site RAG (`v1.1.0`).**
 
 Most static-site search tools (Pagefind, MiniSearch, FlexSearch) stop at lexical lookup, while Python RAG evaluation frameworks (Ragas, DeepEval) require paid judge LLM calls and know nothing about CJK bigrams, gzipped static index size, or Cloudflare Vectorize's 5M-dimension ceiling. `static-rag-bench` answers one practical question offline before you provision a vector database:
 
 > **Does your static site actually benefit from dense/hybrid RRF retrieval over static BM25, at what cosine abstention cutoff, and inside which `$0` Cloudflare free-tier limits?**
 
 ![Live Query Playground comparing Static BM25, Dense Cosine, and Hybrid RRF k=60](./docs/screenshots/hero.webp)
+
+*Also available in full Simplified Chinese via the top-bar `中文 / EN` toggle or [`?lang=zh`](https://liyuk.github.io/static-rag-bench/?lang=zh) ([preview](./docs/screenshots/hero-zh.webp)), with a copy-ready **Deploy in 3 Steps** adoption drawer linking [Liyuk/astro-fourfold](https://github.com/Liyuk/astro-fourfold) and [liyuk.com FIELD NOTES](https://liyuk.com).*
 
 ---
 
@@ -59,7 +61,7 @@ Frozen corpus: **32 bilingual articles** (16 `zh-CN` + 16 `en`), **48 labeled ev
 git clone https://github.com/Liyuk/static-rag-bench.git
 cd static-rag-bench
 npm ci
-npm run check       # tsc --noEmit + node --test (17 tests)
+npm run check       # tsc --noEmit + node --test (19 tests)
 npm run build:demo  # Rebuilds docs/lib + docs/data/ JSON payloads
 ```
 

@@ -82,7 +82,7 @@ function parseNumberList(raw: string | boolean | undefined, fallback: number[]):
 }
 
 function printUsage(): void {
-  console.log(`static-rag-bench v1.0.0
+  console.log(`static-rag-bench v1.1.0
 
 Usage:
   static-rag-bench ingest --corpus <dir> [--out <dir>] [--framework astro|vitepress|docusaurus|hugo|markdown] [--chunk-size 600] [--overlap 60] [--max-passages 0] [--include-drafts]

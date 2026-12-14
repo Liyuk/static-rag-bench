@@ -3,18 +3,30 @@ import { tokenizeUnique } from './lib/corpus/tokenizer.js';
 import { DeterministicBilingualEmbedder } from './lib/retrieval/embedders.js';
 import { retrieveWithContracts } from './lib/retrieval/router.js';
 import { simulateCloudflareBudget } from './lib/bench/budget.js';
+import { resolveUiLang, UI_COPY } from './lib/demo/i18n.js';
 
 const STATE = {
   summary: null,
   corpusCache: new Map(),
   embedder: new DeterministicBilingualEmbedder(256),
   activeTab: 'playground',
+  lang: resolveUiLang(window.location.search),
+  lastPlaygroundArgs: null,
 };
 
 const els = {
+  langToggle: document.getElementById('lang-toggle'),
+  langBtnZh: document.getElementById('lang-btn-zh'),
+  langBtnEn: document.getElementById('lang-btn-en'),
+  openAdoptBtn: document.getElementById('open-adopt-btn'),
+  closeAdoptBtn: document.getElementById('close-adopt-btn'),
+  adoptBackdrop: document.getElementById('adopt-backdrop'),
+  adoptDrawer: document.getElementById('adopt-drawer'),
+  adoptSteps: document.getElementById('adopt-steps'),
   tabs: [...document.querySelectorAll('.tab-btn')],
   panels: [...document.querySelectorAll('.panel')],
   presetSelect: document.getElementById('preset-select'),
+  presetDesc: document.getElementById('preset-desc'),
   queryInput: document.getElementById('query-input'),
   runBtn: document.getElementById('run-query-btn'),
   localeSelect: document.getElementById('locale-select'),
@@ -55,6 +67,15 @@ const els = {
   runContractsBtn: document.getElementById('run-contracts-btn'),
 };
 
+function t() {
+  return UI_COPY[STATE.lang] ?? UI_COPY.en;
+}
+
+function setText(id, text) {
+  const node = document.getElementById(id);
+  if (node) node.textContent = text;
+}
+
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -71,11 +92,11 @@ function detectLocaleFromQuery(query) {
 
 function highlightMatches(text, query) {
   const safe = escapeHtml(text);
-  const tokens = [...tokenizeUnique(query, { filterStopwords: true })].filter((t) => t.length >= 2);
+  const tokens = [...tokenizeUnique(query, { filterStopwords: true })].filter((tok) => tok.length >= 2);
   if (tokens.length === 0) return safe;
   const escaped = tokens
     .slice(0, 8)
-    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    .map((tok) => tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   try {
     const re = new RegExp(`(${escaped.join('|')})`, 'giu');
     return safe.replace(re, '<mark>$1</mark>');
@@ -119,18 +140,366 @@ function setActiveTab(tabName) {
   window.history.replaceState({}, '', url);
 }
 
+function renderPresetSelect(preserveSelection = true) {
+  if (!STATE.summary) return;
+  const copy = t().playground;
+  const prevValue = preserveSelection ? els.presetSelect.value : '';
+
+  const groups = {
+    'in-scope-dev': copy.presetGroups['in-scope-dev'],
+    'in-scope-holdout': copy.presetGroups['in-scope-holdout'],
+    'out-of-scope': copy.presetGroups['out-of-scope'],
+    'current-page': copy.presetGroups['current-page'],
+    'tag-short': copy.presetGroups['tag-short'],
+  };
+  const buckets = Object.fromEntries(Object.keys(groups).map((k) => [k, []]));
+  for (const item of STATE.summary.evalCases) {
+    if (item.kind === 'in-scope') {
+      buckets[item.split === 'dev' ? 'in-scope-dev' : 'in-scope-holdout'].push(item);
+    } else if (item.kind === 'out-of-scope') {
+      buckets['out-of-scope'].push(item);
+    } else if (item.kind === 'current-page') {
+      buckets['current-page'].push(item);
+    } else {
+      buckets['tag-short'].push(item);
+    }
+  }
+  els.presetSelect.innerHTML = Object.entries(groups)
+    .map(([key, label]) => {
+      const opts = buckets[key]
+        .map(
+          (item) =>
+            `<option value="${escapeHtml(item.id)}">[${escapeHtml(copy.localeTag(item.locale))}] ${escapeHtml(item.question)}</option>`,
+        )
+        .join('');
+      return `<optgroup label="${escapeHtml(label)}">${opts}</optgroup>`;
+    })
+    .join('');
+
+  if (prevValue && STATE.summary.evalCases.some((c) => c.id === prevValue)) {
+    els.presetSelect.value = prevValue;
+  }
+}
+
+function renderCurrentPathSelect(preserveSelection = true) {
+  if (!STATE.summary) return;
+  const copy = t().playground;
+  const prevValue = preserveSelection ? els.currentPathSelect.value : '';
+  const articleOpts = STATE.summary.corpus.articles
+    .map(
+      (a) =>
+        `<option value="${escapeHtml(a.url)}">[${escapeHtml(copy.localeTag(a.locale))}] ${escapeHtml(a.title.slice(0, 48))}</option>`,
+    )
+    .join('');
+  els.currentPathSelect.innerHTML = `<option value="">${escapeHtml(copy.currentPathNone)}</option>${articleOpts}`;
+  if (prevValue) {
+    els.currentPathSelect.value = prevValue;
+  }
+}
+
+function updatePresetDescription() {
+  if (!STATE.summary) return;
+  const copy = t().playground;
+  const picked = STATE.summary.evalCases.find((c) => c.id === els.presetSelect.value);
+  if (picked && els.queryInput.value.trim() === picked.question.trim()) {
+    els.presetDesc.textContent = copy.presetMeta(
+      picked.split,
+      picked.kind,
+      picked.sourceType,
+      picked.locale,
+    );
+  } else {
+    els.presetDesc.textContent = copy.presetCustomDesc;
+  }
+}
+
+function renderKpiCards() {
+  if (!STATE.summary) return;
+  const copy = t().kpis;
+  const p300 = STATE.summary.corpus.passagesByChunkSize[300];
+  const p600 = STATE.summary.corpus.passagesByChunkSize[600];
+  const p1200 = STATE.summary.corpus.passagesByChunkSize[1200];
+  const pctGrow = (((p300.gzipKB - p1200.gzipKB) / p1200.gzipKB) * 100).toFixed(1);
+
+  setText('kpi-label-corpus', copy.corpusLabel);
+  setText('kpi-corpus', copy.corpusValue(p300.passages, p600.passages));
+  setText('kpi-gzip', copy.corpusSub(p300.gzipKB.toFixed(1), pctGrow));
+
+  const bestRow = STATE.summary.matrices.all.find(
+    (r) => r.chunkSize === 300 && r.strategy === 'hybrid-rrf' && Math.abs(r.abstentionThreshold - 0.6) < 0.001,
+  );
+  const bm25Row = STATE.summary.matrices.all.find((r) => r.chunkSize === 300 && r.strategy === 'bm25');
+  if (bestRow && bm25Row) {
+    setText('kpi-label-hybrid', copy.hybridLabel);
+    setText('kpi-hybrid', copy.hybridValue((bestRow.metrics.hitAt1Rate * 100).toFixed(1)));
+    setText(
+      'kpi-evidence',
+      copy.hybridSub(
+        (bestRow.metrics.passageEvidenceHitAt3 * 100).toFixed(1),
+        bestRow.metrics.mrrAt5.toFixed(3),
+      ),
+    );
+    setText('kpi-label-abstain', copy.abstainLabel);
+    setText('kpi-abstain', copy.abstainValue((bestRow.metrics.abstentionPrecision * 100).toFixed(1)));
+    setText(
+      'kpi-oos',
+      copy.abstainSub(
+        (bestRow.metrics.outOfScopeFalseRetrievalRate * 100).toFixed(1),
+        (bm25Row.metrics.outOfScopeFalseRetrievalRate * 100).toFixed(1),
+      ),
+    );
+  }
+
+  const cf1024 = STATE.summary.budgetCurves.find((b) => b.input.dimensions === 1024);
+  if (cf1024) {
+    setText('kpi-label-cf', copy.cfLabel);
+    setText('kpi-cf', copy.cfValue(cf1024.effectiveMaxFreeMonthlyQueries.toLocaleString('en-US')));
+    setText('kpi-aisearch', copy.cfSub(cf1024.customVsAiSearchMultiplier));
+  }
+}
+
+function renderAdoptDrawer() {
+  const d = t().adoptDrawer;
+  setText('adopt-title', d.title);
+  setText('adopt-subtitle', d.subtitle);
+  els.closeAdoptBtn.setAttribute('aria-label', d.closeAria);
+  setText('adopt-links-heading', d.linksHeading);
+  setText('ref-astro-title', d.linkAstroFourfoldTitle);
+  setText('ref-astro-desc', d.linkAstroFourfoldDesc);
+  setText('ref-notes-title', d.linkFieldNotesTitle);
+  setText('ref-notes-desc', d.linkFieldNotesDesc);
+  setText('ref-adapter-title', d.linkAdapterTitle);
+  setText('ref-adapter-desc', d.linkAdapterDesc);
+
+  els.adoptSteps.innerHTML = d.steps
+    .map(
+      (step, idx) => `
+      <div class="adopt-step-card">
+        <div class="adopt-step-head">
+          <div class="adopt-step-title">${escapeHtml(step.title)}</div>
+          <button class="copy-btn" type="button" data-copy-idx="${idx}">${escapeHtml(d.copyBtn)}</button>
+        </div>
+        <p class="adopt-step-desc">${escapeHtml(step.description)}</p>
+        <pre class="adopt-code"><code>${escapeHtml(step.code)}</code></pre>
+      </div>
+    `,
+    )
+    .join('');
+
+  els.adoptSteps.querySelectorAll('.copy-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.copyIdx);
+      const code = t().adoptDrawer.steps[idx]?.code ?? '';
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(code);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+      if (!copied) {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch {
+          copied = false;
+        }
+        ta.remove();
+      }
+      if (copied) {
+        btn.textContent = t().adoptDrawer.copiedBtn;
+        btn.classList.add('copied');
+        window.setTimeout(() => {
+          btn.textContent = t().adoptDrawer.copyBtn;
+          btn.classList.remove('copied');
+        }, 1600);
+      }
+    });
+  });
+}
+
+function openAdoptDrawer() {
+  els.adoptBackdrop.hidden = false;
+  els.adoptDrawer.hidden = false;
+  els.closeAdoptBtn.focus();
+}
+
+function closeAdoptDrawer() {
+  els.adoptBackdrop.hidden = true;
+  els.adoptDrawer.hidden = true;
+  els.openAdoptBtn.focus();
+}
+
+function applyStaticUiCopy() {
+  const copy = t();
+  document.documentElement.lang = copy.meta.htmlLang;
+  document.title = copy.meta.title;
+  const metaDesc = document.querySelector('meta[name="description"]');
+  if (metaDesc) metaDesc.setAttribute('content', copy.meta.description);
+
+  // Language toggle buttons
+  els.langBtnZh.classList.toggle('active', STATE.lang === 'zh');
+  els.langBtnEn.classList.toggle('active', STATE.lang === 'en');
+  els.langBtnZh.setAttribute('aria-pressed', String(STATE.lang === 'zh'));
+  els.langBtnEn.setAttribute('aria-pressed', String(STATE.lang === 'en'));
+  els.langToggle.setAttribute('aria-label', copy.header.langAriaLabel);
+
+  // Header
+  setText('version-badge', copy.header.version);
+  setText('seed-badge', copy.header.seedBadge);
+  setText('header-subtitle', copy.header.subtitle);
+  setText('open-adopt-btn', copy.header.adoptBtn);
+  setText('link-github', copy.header.githubRepo);
+  setText('link-landscape', copy.header.landscape);
+  setText('link-story', copy.header.projectStory);
+
+  // KPI aria & tabs
+  const kpiGrid = document.getElementById('kpi-grid');
+  if (kpiGrid) kpiGrid.setAttribute('aria-label', copy.kpis.ariaLabel);
+  const tablist = document.getElementById('tablist');
+  if (tablist) tablist.setAttribute('aria-label', copy.tabs.ariaLabel);
+  setText('tab-btn-playground', copy.tabs.playground);
+  setText('tab-btn-matrix', copy.tabs.matrix);
+  setText('tab-btn-budget', copy.tabs.budget);
+  setText('tab-btn-contracts', copy.tabs.contracts);
+
+  // Tab 1: Playground controls & headings
+  const pg = copy.playground;
+  setText('label-preset-select', pg.presetLabel);
+  setText('label-query-input', pg.queryLabel);
+  els.queryInput.setAttribute('placeholder', pg.queryPlaceholder);
+  setText('run-query-btn', pg.runBtn);
+  setText('label-locale-select', pg.localeLabel);
+  els.localeSelect.querySelector('option[value="auto"]').textContent = pg.localeAuto;
+  els.localeSelect.querySelector('option[value="en"]').textContent = pg.localeEn;
+  els.localeSelect.querySelector('option[value="zh-CN"]').textContent = pg.localeZh;
+  setText('label-chunk-select', pg.chunkLabel);
+
+  if (STATE.summary) {
+    const byChunk = STATE.summary.corpus.passagesByChunkSize;
+    for (const size of [300, 600, 1200]) {
+      const passages = byChunk[size]?.passages ?? 0;
+      const opt1 = els.chunkSelect.querySelector(`option[value="${size}"]`);
+      if (opt1) opt1.textContent = pg.chunkOption(size, passages);
+      const opt2 = els.matrixChunk.querySelector(`option[value="${size}"]`);
+      if (opt2) opt2.textContent = copy.matrix.chunkOption(size, passages);
+    }
+  }
+
+  setText('label-threshold-slider', pg.thresholdLabel);
+  setText('label-current-path-select', pg.currentPathLabel);
+  setText('label-tag-bypass', pg.tagBypassLabel);
+  setText('label-pinning', pg.pinningLabel);
+  setText('title-bm25', pg.strategies.bm25Title);
+  setText('sub-bm25', pg.strategies.bm25Sub);
+  setText('title-dense', pg.strategies.denseTitle);
+  setText('sub-dense-prefix', pg.strategies.denseSubPrefix);
+  setText('title-hybrid', pg.strategies.hybridTitle);
+  setText('sub-hybrid', pg.strategies.hybridSub);
+  setText('footnote-playground', pg.footnote);
+
+  // Tab 2: Matrix
+  const mx = copy.matrix;
+  setText('label-matrix-split', mx.splitLabel);
+  els.matrixSplit.querySelector('option[value="all"]').textContent = mx.splitAll;
+  els.matrixSplit.querySelector('option[value="holdout"]').textContent = mx.splitHoldout;
+  els.matrixSplit.querySelector('option[value="dev"]').textContent = mx.splitDev;
+  setText('label-matrix-chunk', mx.chunkLabel);
+  els.matrixChunk.querySelector('option[value="all"]').textContent = mx.chunkAll;
+  setText('matrix-snapshot-badge', mx.snapshotBadge);
+  setText('title-threshold-chart', mx.thresholdChartTitle);
+  els.chartThreshold.setAttribute('aria-label', mx.thresholdChartAria);
+  setText('legend-hybrid-hit', mx.legendHybridHit);
+  setText('legend-dense-evid', mx.legendDenseEvid);
+  setText('legend-oos-false', mx.legendOosFalse);
+  setText('title-chunk-chart', mx.chunkChartTitle);
+  els.chartChunk.setAttribute('aria-label', mx.chunkChartAria);
+  setText('legend-passages', mx.legendPassages);
+  setText('legend-gzip', mx.legendGzip);
+  setText('th-m-chunk', mx.tableHeaders.chunk);
+  setText('th-m-passages', mx.tableHeaders.passages);
+  setText('th-m-gzip', mx.tableHeaders.gzip);
+  setText('th-m-strategy', mx.tableHeaders.strategy);
+  setText('th-m-gate', mx.tableHeaders.gate);
+  setText('th-m-hit1', mx.tableHeaders.hit1);
+  setText('th-m-recall3', mx.tableHeaders.recall3);
+  setText('th-m-mrr5', mx.tableHeaders.mrr5);
+  setText('th-m-ndcg5', mx.tableHeaders.ndcg5);
+  setText('th-m-evid3', mx.tableHeaders.evid3);
+  setText('th-m-oos', mx.tableHeaders.oosFalse);
+  setText('th-m-abstain', mx.tableHeaders.abstainPrec);
+  setText('footnote-matrix', mx.footnote);
+
+  // Tab 3: Budget
+  const bg = copy.budget;
+  setText('title-budget-params', bg.paramsTitle);
+  setText('b-preset-demo', bg.presetDemo);
+  setText('b-preset-liyuk', bg.presetLiyuk);
+  setText('b-preset-full', bg.presetFull);
+  setText('label-b-passages', bg.passagesLabel);
+  setText('label-b-dims', bg.dimsLabel);
+  for (const d of [384, 768, 1024, 1536]) {
+    const opt = els.bDims.querySelector(`option[value="${d}"]`);
+    if (opt) opt.textContent = bg.dimOptions[d];
+  }
+  setText('label-b-new', bg.monthlyNewLabel);
+  setText('label-b-queries', bg.monthlyQueriesLabel);
+  setText('label-b-neurons', bg.neuronsLabel);
+  setText('title-budget-gauges', bg.gaugesTitle);
+  setText('title-budget-breakeven', bg.breakEvenTitle);
+  els.chartBudget.setAttribute('aria-label', bg.breakEvenAria);
+  setText('legend-budget-custom', bg.legendCustom);
+  setText('legend-budget-aisearch', bg.legendAiSearch);
+  setText('title-budget-dimtable', bg.dimTableTitle);
+  setText('th-b-dims', bg.dimTableHeaders.dims);
+  setText('th-b-stored', bg.dimTableHeaders.stored);
+  setText('th-b-cap', bg.dimTableHeaders.capPct);
+  setText('th-b-maxq', bg.dimTableHeaders.maxQ);
+  setText('th-b-vsai', bg.dimTableHeaders.vsAi);
+  setText('footnote-budget', bg.footnote);
+
+  // Tab 4: Contracts
+  const ct = copy.contracts;
+  setText('contracts-title', ct.title);
+  setText('contracts-subtitle', ct.subtitle);
+  setText('run-contracts-btn', ct.rerunBtn);
+  setText('footnote-contracts', ct.footnote);
+
+  // Footer
+  setText('footer-seed-note', copy.footer.seedNote);
+  setText('footer-repo-link', copy.footer.repoLink);
+  setText('footer-astro-link', copy.footer.astroLink);
+  setText('footer-notes-link', copy.footer.fieldNotesLink);
+
+  renderKpiCards();
+  renderPresetSelect(true);
+  renderCurrentPathSelect(true);
+  updatePresetDescription();
+  renderAdoptDrawer();
+}
+
 function renderStrategyColumn(bodyEl, badgeEl, response, query, isDenseOrHybrid) {
+  const pg = t().playground;
+  const decisionLabel = pg.decisions[response.decision] ?? response.decision;
+
   if (response.abstained || response.sources.length === 0) {
     badgeEl.className = 'badge badge-amber';
-    badgeEl.textContent = 'ABSTAINED · 0 hits';
+    badgeEl.textContent = pg.abstainedBadge;
     const bestScoreStr =
       response.bestVectorScore !== null ? response.bestVectorScore.toFixed(3) : 'N/A';
     const reasonText = isDenseOrHybrid
-      ? `Best dense cosine ${bestScoreStr} fell below abstention gate ${response.diagnostics.abstentionThreshold.toFixed(2)}. Returning empty sources blocks LLM hallucination.`
-      : `Fewer than min(3, queryTerms) lexical terms matched in inverted index.`;
+      ? pg.abstainedDenseReason(bestScoreStr, response.diagnostics.abstentionThreshold.toFixed(2))
+      : pg.abstainedBm25Reason;
     bodyEl.innerHTML = `
       <div class="abstain-box">
-        <strong>Abstention Gate Triggered (${escapeHtml(response.decision)})</strong>
+        <strong>${escapeHtml(pg.abstainedTitle(decisionLabel))}</strong>
         <div>${escapeHtml(reasonText)}</div>
       </div>
     `;
@@ -138,24 +507,31 @@ function renderStrategyColumn(bodyEl, badgeEl, response, query, isDenseOrHybrid)
   }
 
   badgeEl.className = 'badge badge-accent';
-  const hitLabel = response.sources.length === 1 ? '1 hit' : `${response.sources.length} hits`;
-  const shortReason = response.decision === 'standard-retrieval' ? 'ranked' : response.decision;
-  badgeEl.textContent = `${hitLabel} · ${shortReason}`;
+  badgeEl.textContent = pg.hitCountBadge(response.sources.length, response.decision);
 
   bodyEl.innerHTML = response.sources
     .slice(0, 3)
     .map((hit, idx) => {
       const scoreParts = [];
-      if (hit.bm25Score !== undefined) scoreParts.push(`BM25 ${hit.bm25Score.toFixed(2)}`);
-      if (hit.vectorScore !== undefined) scoreParts.push(`Cos ${hit.vectorScore.toFixed(3)}`);
-      if (hit.rrfScore !== undefined) scoreParts.push(`RRF ${hit.rrfScore.toFixed(4)}`);
-      if (scoreParts.length === 0) scoreParts.push(`Score ${hit.score.toFixed(3)}`);
+      if (hit.bm25Score !== undefined) {
+        scoreParts.push(`${pg.scoreLabels.bm25} ${hit.bm25Score.toFixed(2)}`);
+      }
+      if (hit.vectorScore !== undefined) {
+        scoreParts.push(`${pg.scoreLabels.cos} ${hit.vectorScore.toFixed(3)}`);
+      }
+      if (hit.rrfScore !== undefined) {
+        scoreParts.push(`${pg.scoreLabels.rrf} ${hit.rrfScore.toFixed(4)}`);
+      }
+      if (scoreParts.length === 0) {
+        scoreParts.push(`${pg.scoreLabels.score} ${hit.score.toFixed(3)}`);
+      }
 
       const crumb = hit.headingPath?.length ? hit.headingPath.join(' › ') : hit.headingId;
+      const reasonLabel = pg.matchReasons[hit.matchReason] ?? hit.matchReason;
       return `
         <div class="hit-card ${idx === 0 ? 'rank-1' : ''}">
           <div class="hit-top">
-            <span class="hit-rank">#${idx + 1} · ${escapeHtml(hit.matchReason)}</span>
+            <span class="hit-rank">#${idx + 1} · ${escapeHtml(reasonLabel)}</span>
             <span class="badge">${escapeHtml(scoreParts.join(' · '))}</span>
           </div>
           <div class="hit-title">${escapeHtml(hit.title)}</div>
@@ -171,9 +547,35 @@ function renderStrategyColumn(bodyEl, badgeEl, response, query, isDenseOrHybrid)
     .join('');
 }
 
+function renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, elapsedMs) {
+  const pg = t().playground;
+  const termsHtml = hybridRes.diagnostics.queryTerms.length
+    ? hybridRes.diagnostics.queryTerms
+        .slice(0, 12)
+        .map((tok) => `<span class="token-chip">${escapeHtml(tok)}</span>`)
+        .join('')
+    : `<span class="token-chip">${escapeHtml(pg.telemetryDeictic)}</span>`;
+
+  els.telemetryTokens.innerHTML = `<strong>${escapeHtml(pg.telemetryLocale)}</strong> <span class="badge">${escapeHtml(pg.localeTag(locale))}</span> <strong>${escapeHtml(pg.telemetryTokens)}</strong> ${termsHtml}`;
+  const bestCos =
+    hybridRes.bestVectorScore !== null ? hybridRes.bestVectorScore.toFixed(3) : 'N/A';
+  const decisionLabel = pg.decisions[hybridRes.decision] ?? hybridRes.decision;
+  els.telemetryDecision.innerHTML = `
+    <span>${escapeHtml(pg.telemetryBestCosine)} <strong>${bestCos}</strong></span>
+    <span class="badge ${hybridRes.abstained ? 'badge-amber' : 'badge-accent'}">${escapeHtml(decisionLabel)}</span>
+    <span class="badge">${elapsedMs} ${escapeHtml(pg.msUnit)}</span>
+  `;
+
+  renderStrategyColumn(els.bodyBm25, els.badgeBm25, bm25Res, query, false);
+  renderStrategyColumn(els.bodyDense, els.badgeDense, denseRes, query, true);
+  renderStrategyColumn(els.bodyHybrid, els.badgeHybrid, hybridRes, query, true);
+}
+
 async function runPlaygroundQuery() {
   const query = els.queryInput.value.trim();
   if (!query) return;
+
+  updatePresetDescription();
 
   const chunkSize = Number(els.chunkSelect.value);
   const threshold = Number(els.thresholdSlider.value);
@@ -244,29 +646,13 @@ async function runPlaygroundQuery() {
   ]);
   const elapsedMs = (performance.now() - t0).toFixed(1);
 
-  const termsHtml = hybridRes.diagnostics.queryTerms.length
-    ? hybridRes.diagnostics.queryTerms
-        .slice(0, 12)
-        .map((t) => `<span class="token-chip">${escapeHtml(t)}</span>`)
-        .join('')
-    : '<span class="token-chip">(deictic / context mode)</span>';
-
-  els.telemetryTokens.innerHTML = `<strong>Locale:</strong> <span class="badge">${locale}</span> <strong>Stems/Bigrams:</strong> ${termsHtml}`;
-  const bestCos =
-    hybridRes.bestVectorScore !== null ? hybridRes.bestVectorScore.toFixed(3) : 'N/A';
-  els.telemetryDecision.innerHTML = `
-    <span>Best Cosine: <strong>${bestCos}</strong></span>
-    <span class="badge ${hybridRes.abstained ? 'badge-amber' : 'badge-accent'}">${escapeHtml(hybridRes.decision)}</span>
-    <span class="badge">${elapsedMs} ms</span>
-  `;
-
-  renderStrategyColumn(els.bodyBm25, els.badgeBm25, bm25Res, query, false);
-  renderStrategyColumn(els.bodyDense, els.badgeDense, denseRes, query, true);
-  renderStrategyColumn(els.bodyHybrid, els.badgeHybrid, hybridRes, query, true);
+  STATE.lastPlaygroundArgs = { bm25Res, denseRes, hybridRes, query, locale, elapsedMs };
+  renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, elapsedMs);
 }
 
 function renderMatrixView() {
   if (!STATE.summary) return;
+  const mx = t().matrix;
   const split = els.matrixSplit.value;
   const chunkFilter = els.matrixChunk.value;
   const rows = STATE.summary.matrices[split].filter(
@@ -276,7 +662,7 @@ function renderMatrixView() {
   const warningText = rows[0]?.metrics?.provenanceWarnings?.[0] ?? '';
   if (warningText) {
     els.matrixWarning.hidden = false;
-    els.matrixWarning.textContent = `Provenance Warning: ${warningText}`;
+    els.matrixWarning.textContent = mx.provenanceWarning;
   } else {
     els.matrixWarning.hidden = true;
   }
@@ -289,12 +675,13 @@ function renderMatrixView() {
         Math.abs(row.abstentionThreshold - 0.6) < 0.001 &&
         row.chunkSize === 300;
       const gateStr = row.strategy === 'bm25' ? '—' : row.abstentionThreshold.toFixed(2);
+      const strategyLabel = mx.strategyNames[row.strategy] ?? row.strategy;
       return `
         <tr class="${highlight ? 'highlight-row' : ''}">
           <td>${row.chunkSize}</td>
           <td>${row.passages}</td>
           <td>${row.gzipKB.toFixed(1)}</td>
-          <td class="left">${escapeHtml(row.strategy)}</td>
+          <td class="left">${escapeHtml(strategyLabel)}</td>
           <td>${gateStr}</td>
           <td>${m.hitAt1Count}/${m.inScopeCount} (${(m.hitAt1Rate * 100).toFixed(1)}%)</td>
           <td>${(m.recallAt3 * 100).toFixed(1)}%</td>
@@ -358,6 +745,7 @@ function renderThresholdChart(rows) {
 }
 
 function renderChunkChart(byChunk) {
+  const unit = t().matrix.chunkUnit;
   const sizes = [300, 600, 1200];
   const W = 460;
   const H = 215;
@@ -380,7 +768,7 @@ function renderChunkChart(byChunk) {
         <text x="${groupX + barW / 2}" y="${yPass - 5}" text-anchor="middle" font-size="10.5" fill="#1d4ed8" font-weight="700">${item.passages}</text>
         <rect x="${groupX + barW + 8}" y="${yGzip}" width="${barW}" height="${hGzip}" rx="4" fill="#0f766e" />
         <text x="${groupX + barW * 1.5 + 8}" y="${yGzip - 5}" text-anchor="middle" font-size="10.5" fill="#0f766e" font-weight="700">${item.gzipKB.toFixed(0)}KB</text>
-        <text x="${groupX + barW + 4}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#4b5563">${size}c</text>
+        <text x="${groupX + barW + 4}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#4b5563">${size}${escapeHtml(unit)}</text>
       `;
     })
     .join('');
@@ -389,6 +777,7 @@ function renderChunkChart(byChunk) {
 }
 
 function renderBudgetView() {
+  const bg = t().budget;
   const passages = Number(els.bPassages.value);
   const dimensions = Number(els.bDims.value);
   const monthlyNewPassages = Number(els.bNew.value);
@@ -416,24 +805,33 @@ function renderBudgetView() {
 
   const gauges = [
     {
-      title: 'Vectorize Stored Dims',
+      title: bg.gaugeStoredTitle,
       pct: report.storageUtilizationPct,
-      meta: `${report.projectedStoredDimensions.toLocaleString('en-US')} / 5,000,000 (${report.float32StorageMiB} MiB float32)`,
+      meta: bg.gaugeStoredMeta(
+        report.projectedStoredDimensions.toLocaleString('en-US'),
+        report.float32StorageMiB,
+      ),
     },
     {
-      title: 'Vectorize Queried Dims / mo',
+      title: bg.gaugeQueriedTitle,
       pct: Number(queriedPct.toFixed(1)),
-      meta: `${queriedDimsUsed.toLocaleString('en-US')} / 30,000,000 (Max ${report.maxMonthlyQueriesByVectorize.toLocaleString('en-US')} q/mo)`,
+      meta: bg.gaugeQueriedMeta(
+        queriedDimsUsed.toLocaleString('en-US'),
+        report.maxMonthlyQueriesByVectorize.toLocaleString('en-US'),
+      ),
     },
     {
-      title: 'Workers AI Neurons / day',
+      title: bg.gaugeNeuronsTitle,
       pct: report.dailyNeuronsPct,
-      meta: `${report.dailyWorkersAiNeurons} / 10,000 neurons/day (Max ${report.maxMonthlyQueriesByNeurons.toLocaleString('en-US')} q/mo)`,
+      meta: bg.gaugeNeuronsMeta(
+        report.dailyWorkersAiNeurons,
+        report.maxMonthlyQueriesByNeurons.toLocaleString('en-US'),
+      ),
     },
     {
-      title: 'Workers Requests / day',
+      title: bg.gaugeWorkersTitle,
       pct: report.dailyWorkersRequestPct,
-      meta: `${report.dailyWorkersRequests.toLocaleString('en-US')} / 100,000 req/day`,
+      meta: bg.gaugeWorkersMeta(report.dailyWorkersRequests.toLocaleString('en-US')),
     },
   ];
 
@@ -456,16 +854,16 @@ function renderBudgetView() {
     })
     .join('');
 
+  const limitingFactorLabel = bg.limitingFactors[report.limitingFactor] ?? report.limitingFactor;
   els.budgetBanner.className = `budget-summary-banner ${report.withinAllFreeLimits ? '' : 'over'}`;
   els.budgetBanner.innerHTML = `
     <div>
-      <strong>${report.withinAllFreeLimits ? 'Fits inside $0 Cloudflare Free Tier' : 'Exceeds Free Tier'}</strong> ·
-      Max Free Capacity: <strong>${report.effectiveMaxFreeMonthlyQueries.toLocaleString('en-US')} q/mo</strong>
-      (${report.customVsAiSearchMultiplier}× AI Search 1k free cap) · Bottleneck: <code>${report.limitingFactor}</code>
+      <strong>${escapeHtml(report.withinAllFreeLimits ? bg.bannerFits : bg.bannerExceeds)}</strong> ·
+      ${bg.bannerMaxCap(report.effectiveMaxFreeMonthlyQueries.toLocaleString('en-US'), report.customVsAiSearchMultiplier)} ·
+      ${bg.bannerBottleneck(escapeHtml(limitingFactorLabel))}
     </div>
     <div>
-      Estimated Monthly Bill: <strong>Custom $${report.estimatedCustomMonthlyCostUsd.toFixed(2)}</strong> vs
-      <strong>AI Search $${report.estimatedAiSearchMonthlyCostUsd.toFixed(2)}</strong>
+      ${bg.bannerBill(report.estimatedCustomMonthlyCostUsd.toFixed(2), report.estimatedAiSearchMonthlyCostUsd.toFixed(2))}
     </div>
   `;
 
@@ -476,7 +874,7 @@ function renderBudgetView() {
     .map(
       (r) => `
       <tr class="${r.input.dimensions === dimensions ? 'highlight-row' : ''}">
-        <td class="left">${r.input.dimensions}d</td>
+        <td class="left">${escapeHtml(bg.dimValue(r.input.dimensions))}</td>
         <td>${r.storedDimensions.toLocaleString('en-US')}</td>
         <td>${r.storageUtilizationPct.toFixed(1)}%</td>
         <td>${r.effectiveMaxFreeMonthlyQueries.toLocaleString('en-US')}</td>
@@ -538,6 +936,7 @@ function renderBudgetBreakEvenChart(passages, dimensions, monthlyNewPassages, ne
 
 async function runLiveContractsUI() {
   if (!STATE.summary) return;
+  const ct = t().contracts;
   const corpus = await loadCorpusChunk(300);
   const deps = {
     index: corpus.index,
@@ -561,7 +960,12 @@ async function runLiveContractsUI() {
     );
     const ok = res.decision === 'current-page-pinning' && res.sources[0]?.url === item.expectedUrl;
     if (ok) cpPass += 1;
-    cpDetails.push(`${ok ? 'PASS' : 'FAIL'} [${item.id}]: ${res.decision} -> ${res.sources[0]?.url ?? 'none'}`);
+    const urlStr = res.sources[0]?.url ?? 'none';
+    cpDetails.push(
+      ok
+        ? ct.detailCurrentPagePass(item.id, res.decision, urlStr)
+        : ct.detailCurrentPageFail(item.id, res.decision, urlStr),
+    );
   }
   const badCp = await retrieveWithContracts(
     { query: 'What does this article say?', locale: 'en', currentPath: '/writing/invalid-slug/' },
@@ -569,7 +973,7 @@ async function runLiveContractsUI() {
   );
   const badOk = badCp.abstained && badCp.sources.length === 0;
   if (badOk) cpPass += 1;
-  cpDetails.push(`${badOk ? 'PASS' : 'FAIL'} [invalid-path]: abstained cleanly`);
+  cpDetails.push(badOk ? ct.detailInvalidPathPass : ct.detailInvalidPathFail);
   contracts.push({
     name: 'current-page',
     passed: cpPass === cpCases.length + 1,
@@ -589,7 +993,11 @@ async function runLiveContractsUI() {
     );
     const ok = !res.abstained && res.sources.some((s) => item.relevantUrls.includes(s.url));
     if (ok) tagPass += 1;
-    tagDetails.push(`${ok ? 'PASS' : 'FAIL'} [${item.id}]: "${item.question}" -> ${res.decision}`);
+    tagDetails.push(
+      ok
+        ? ct.detailTagPass(item.id, item.question, res.decision)
+        : ct.detailTagFail(item.id, item.question, res.decision),
+    );
   }
   contracts.push({
     name: 'tag-browse',
@@ -616,7 +1024,11 @@ async function runLiveContractsUI() {
     );
     const ok = !res.abstained && res.sources.some((s) => item.relevantUrls.includes(s.url));
     if (ok) shortPass += 1;
-    shortDetails.push(`${ok ? 'PASS' : 'FAIL'} [${item.id}]: "${item.question}" -> ${res.decision}`);
+    shortDetails.push(
+      ok
+        ? ct.detailShortPass(item.id, item.question, res.decision)
+        : ct.detailShortFail(item.id, item.question, res.decision),
+    );
   }
   contracts.push({
     name: 'short-topic',
@@ -656,8 +1068,10 @@ async function runLiveContractsUI() {
     passedAssertions: Number(driftOk) + Number(outageOk),
     totalAssertions: 2,
     details: [
-      `${driftOk ? 'PASS' : 'FAIL'} [stale-hash]: dropped ${driftRes.staleDroppedCount} stale hits, 0 leaked -> BM25 fallback`,
-      `${outageOk ? 'PASS' : 'FAIL'} [vector-503]: fallback preserved ${outageRes.sources[0]?.url}`,
+      driftOk
+        ? ct.detailDriftPass(driftRes.staleDroppedCount)
+        : ct.detailDriftFail(driftRes.staleDroppedCount),
+      outageOk ? ct.detailOutagePass(outageRes.sources[0]?.url ?? '') : ct.detailOutageFail,
     ],
   });
 
@@ -666,8 +1080,8 @@ async function runLiveContractsUI() {
       (c) => `
       <article class="contract-card">
         <div class="contract-head">
-          <strong>${escapeHtml(c.name)}</strong>
-          <span class="badge ${c.passed ? 'badge-accent' : 'badge-red'}">${c.passed ? 'PASS' : 'FAIL'} · ${c.passedAssertions}/${c.totalAssertions}</span>
+          <strong>${escapeHtml(ct.names[c.name] ?? c.name)}</strong>
+          <span class="badge ${c.passed ? 'badge-accent' : 'badge-red'}">${escapeHtml(c.passed ? ct.statusPass : ct.statusFail)} · ${c.passedAssertions}/${c.totalAssertions}</span>
         </div>
         <ul class="contract-list">
           ${c.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
@@ -678,80 +1092,69 @@ async function runLiveContractsUI() {
     .join('');
 }
 
+async function switchUiLang(nextLang) {
+  const target = nextLang === 'zh' ? 'zh' : 'en';
+  if (STATE.lang === target) return;
+  const prevLang = STATE.lang;
+  STATE.lang = target;
+
+  const url = new URL(window.location.href);
+  url.searchParams.set('lang', target);
+  window.history.replaceState({}, '', url);
+
+  // If user is still viewing the initial default case, switch to the counterpart locale preset
+  if (STATE.summary) {
+    const prevDefaultId = prevLang === 'zh' ? 'dev-zh-03' : 'dev-en-03';
+    const nextDefaultId = target === 'zh' ? 'dev-zh-03' : 'dev-en-03';
+    const prevDefault = STATE.summary.evalCases.find((c) => c.id === prevDefaultId);
+    const nextDefault = STATE.summary.evalCases.find((c) => c.id === nextDefaultId);
+    if (
+      prevDefault &&
+      nextDefault &&
+      els.presetSelect.value === prevDefaultId &&
+      els.queryInput.value.trim() === prevDefault.question.trim()
+    ) {
+      els.presetSelect.value = nextDefault.id;
+      els.queryInput.value = nextDefault.question;
+    }
+  }
+
+  applyStaticUiCopy();
+  renderMatrixView();
+  renderBudgetView();
+  if (STATE.summary) {
+    await runPlaygroundQuery();
+    await runLiveContractsUI();
+  }
+}
+
 async function init() {
   const res = await fetch('./data/demo-summary.json');
   STATE.summary = await res.json();
 
-  const p300 = STATE.summary.corpus.passagesByChunkSize[300];
-  const p600 = STATE.summary.corpus.passagesByChunkSize[600];
-  const p1200 = STATE.summary.corpus.passagesByChunkSize[1200];
-  const pctGrow = (((p300.gzipKB - p1200.gzipKB) / p1200.gzipKB) * 100).toFixed(1);
-  document.getElementById('kpi-corpus').textContent = `${p300.passages} / ${p600.passages} passages`;
-  document.getElementById('kpi-gzip').textContent = `${p300.gzipKB.toFixed(1)} KB gzip (+${pctGrow}% vs 1200c)`;
-  const bestRow = STATE.summary.matrices.all.find(
-    (r) => r.chunkSize === 300 && r.strategy === 'hybrid-rrf' && Math.abs(r.abstentionThreshold - 0.6) < 0.001,
-  );
-  const bm25Row = STATE.summary.matrices.all.find((r) => r.chunkSize === 300 && r.strategy === 'bm25');
-  if (bestRow && bm25Row) {
-    document.getElementById('kpi-hybrid').textContent = `${(bestRow.metrics.hitAt1Rate * 100).toFixed(1)}% Hit@1`;
-    document.getElementById('kpi-evidence').textContent = `${(bestRow.metrics.passageEvidenceHitAt3 * 100).toFixed(1)}% Evid Hit@3 · MRR ${bestRow.metrics.mrrAt5.toFixed(3)}`;
-    document.getElementById('kpi-abstain').textContent = `${(bestRow.metrics.abstentionPrecision * 100).toFixed(1)}% Precision`;
-    document.getElementById('kpi-oos').textContent = `${(bestRow.metrics.outOfScopeFalseRetrievalRate * 100).toFixed(1)}% OOS False (vs BM25 ${(bm25Row.metrics.outOfScopeFalseRetrievalRate * 100).toFixed(1)}%)`;
-  }
-  const cf1024 = STATE.summary.budgetCurves.find((b) => b.input.dimensions === 1024);
-  if (cf1024) {
-    document.getElementById('kpi-cf').textContent = `${cf1024.effectiveMaxFreeMonthlyQueries.toLocaleString('en-US')} queries/mo`;
-    document.getElementById('kpi-aisearch').textContent = `${cf1024.customVsAiSearchMultiplier}× Cloudflare AI Search free cap (1k/mo)`;
-  }
+  applyStaticUiCopy();
 
-  // Populate presets grouped cleanly
-  const groups = {
-    'in-scope-dev': 'In-Scope (Dev)',
-    'in-scope-holdout': 'In-Scope (Locked Holdout)',
-    'out-of-scope': 'Out-of-Scope Abstention Traps',
-    'current-page': 'Current-Page Pinning',
-    'tag-short': 'Tag-Browse & Short-Topic <=12c',
-  };
-  const buckets = Object.fromEntries(Object.keys(groups).map((k) => [k, []]));
-  for (const item of STATE.summary.evalCases) {
-    if (item.kind === 'in-scope') {
-      buckets[item.split === 'dev' ? 'in-scope-dev' : 'in-scope-holdout'].push(item);
-    } else if (item.kind === 'out-of-scope') {
-      buckets['out-of-scope'].push(item);
-    } else if (item.kind === 'current-page') {
-      buckets['current-page'].push(item);
-    } else {
-      buckets['tag-short'].push(item);
-    }
-  }
-  els.presetSelect.innerHTML = Object.entries(groups)
-    .map(([key, label]) => {
-      const opts = buckets[key]
-        .map(
-          (item) =>
-            `<option value="${escapeHtml(item.id)}">[${item.locale}] ${escapeHtml(item.question)}</option>`,
-        )
-        .join('');
-      return `<optgroup label="${escapeHtml(label)}">${opts}</optgroup>`;
-    })
-    .join('');
-
-  // Populate current-path select
-  const articleOpts = STATE.summary.corpus.articles
-    .map(
-      (a) =>
-        `<option value="${escapeHtml(a.url)}">[${a.locale}] ${escapeHtml(a.title.slice(0, 48))}</option>`,
-    )
-    .join('');
-  els.currentPathSelect.innerHTML = `<option value="">None (Sitewide)</option>${articleOpts}`;
-
-  // Set default query to an illuminating paraphrase or preset
+  // Set default query to an illuminating paraphrase matching UI language
+  const defaultId = STATE.lang === 'zh' ? 'dev-zh-03' : 'dev-en-03';
   const defaultCase =
-    STATE.summary.evalCases.find((c) => c.id === 'dev-en-03') ?? STATE.summary.evalCases[0];
+    STATE.summary.evalCases.find((c) => c.id === defaultId) ?? STATE.summary.evalCases[0];
   els.presetSelect.value = defaultCase.id;
   els.queryInput.value = defaultCase.question;
+  updatePresetDescription();
 
   // Bind UI events
+  els.langBtnZh.addEventListener('click', () => switchUiLang('zh'));
+  els.langBtnEn.addEventListener('click', () => switchUiLang('en'));
+
+  els.openAdoptBtn.addEventListener('click', openAdoptDrawer);
+  els.closeAdoptBtn.addEventListener('click', closeAdoptDrawer);
+  els.adoptBackdrop.addEventListener('click', closeAdoptDrawer);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !els.adoptDrawer.hidden) {
+      closeAdoptDrawer();
+    }
+  });
+
   els.tabs.forEach((btn) =>
     btn.addEventListener('click', () => {
       setActiveTab(btn.dataset.tab);

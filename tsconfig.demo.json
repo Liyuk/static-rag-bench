@@ -24,6 +24,7 @@
     "src/retrieval/hybrid.ts",
     "src/retrieval/router.ts",
     "src/bench/budget.ts",
-    "src/bench/metrics.ts"
+    "src/bench/metrics.ts",
+    "src/demo/i18n.ts"
   ]
 }
