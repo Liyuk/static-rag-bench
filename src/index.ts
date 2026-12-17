@@ -63,6 +63,12 @@ export { computeBenchmarkMetrics, scoreEvalOutcome } from './bench/metrics.ts';
 export { runRoutingContractSuite } from './bench/contracts.ts';
 export { runBenchmarkMatrix, formatMatrixMarkdown } from './bench/runner.ts';
 export {
+  REAL_CORPUS_SEED,
+  REAL_CORPUS_DIR,
+  loadRealCorpusDocuments,
+  REAL_CORPUS_EVAL_CASES,
+} from './bench/real-corpus.ts';
+export {
   SYNTHETIC_SEED,
   SYNTHETIC_DOCUMENTS,
   SYNTHETIC_EVAL_CASES,

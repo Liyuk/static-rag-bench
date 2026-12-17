@@ -65,6 +65,12 @@ export function reciprocalRankFusion(
       rrfScore: Number((entry.rrfScore ?? entry.score).toFixed(6)),
       score: Number((entry.rrfScore ?? entry.score).toFixed(6)),
     }))
-    .sort((left, right) => right.score - left.score || left.title.localeCompare(right.title))
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        (right.vectorScore ?? 0) - (left.vectorScore ?? 0) ||
+        (right.bm25Score ?? 0) - (left.bm25Score ?? 0) ||
+        left.title.localeCompare(right.title),
+    )
     .slice(0, limit);
 }

@@ -533,9 +533,58 @@ a:hover {
   align-items: center;
 }
 
+.example-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.example-chips-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.example-chips-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.example-chip {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.example-chip:hover {
+  border-color: var(--cobalt);
+  background: var(--cobalt-bg);
+  color: var(--cobalt);
+}
+
+.example-chip.active {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #ffffff;
+}
+
 .controls-grid {
   display: grid;
-  grid-template-columns: 1.35fr 1.65fr auto;
+  grid-template-columns: 1.65fr 1.35fr auto;
   gap: 10px;
   align-items: end;
 }
@@ -756,8 +805,15 @@ input[type="range"] {
 .hit-top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
+}
+
+.hit-top .badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  padding: 2px 6px;
 }
 
 .hit-rank {
@@ -765,30 +821,52 @@ input[type="range"] {
   font-size: 11px;
   font-weight: 700;
   color: var(--emerald);
+  white-space: nowrap;
+}
+
+.strategy-col-best {
+  border-color: var(--emerald-border);
+  box-shadow: 0 1px 0 var(--emerald-border);
+}
+
+.strategy-col-best .strategy-header {
+  background: #f4fbf8;
 }
 
 .hit-title {
+  display: block;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink);
-  margin: 2px 0;
+  margin: 4px 0 3px;
+  line-height: 1.35;
 }
 
-.hit-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-family: var(--mono);
+.hit-title-link {
+  color: var(--cobalt);
+}
+
+.hit-title-link:hover {
+  color: var(--cobalt-hover);
+  text-decoration: underline;
+}
+
+.hit-ext-arrow {
   font-size: 11px;
+  opacity: 0.75;
+}
+
+.hit-section {
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--ink-muted);
-  margin-bottom: 6px;
-  overflow-wrap: anywhere;
+  margin-bottom: 5px;
 }
 
 .hit-excerpt {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--ink-secondary);
-  line-height: 1.5;
+  line-height: 1.55;
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 4;
@@ -799,8 +877,41 @@ input[type="range"] {
 .hit-excerpt mark {
   background: #fef08a;
   color: var(--ink);
-  padding: 0 2px;
+  padding: 0;
   border-radius: 2px;
+  font-weight: 600;
+}
+
+.hit-tech-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--surface-muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  opacity: 0.78;
+  overflow-wrap: anywhere;
+}
+
+.abstain-shield {
+  border: 1.5px solid var(--emerald-border);
+  background: var(--emerald-bg);
+  color: #065f46;
+  border-radius: 8px;
+  padding: 15px 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.abstain-shield strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13.5px;
+  color: var(--emerald);
 }
 
 .abstain-box {
@@ -812,10 +923,31 @@ input[type="range"] {
   font-size: 12.5px;
 }
 
+.abstain-box-neutral {
+  border-color: var(--border-strong);
+  background: var(--bg);
+  color: var(--ink-secondary);
+}
+
 .abstain-box strong {
   display: block;
   margin-bottom: 4px;
   font-size: 13px;
+}
+
+.bm25-false-alarm-note {
+  border: 1px solid var(--amber-border);
+  background: var(--amber-bg);
+  color: var(--amber);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.byo-card {
+  margin-top: 14px;
 }
 
 /* Matrix Tab */

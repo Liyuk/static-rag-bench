@@ -2,6 +2,20 @@
 
 All notable changes to `static-rag-bench` are documented in this file.
 
+## [1.3.0] - 2026-12-17
+
+### Changed & Added
+- **Real Published Bilingual Human Corpus (`fixtures/real-corpus/`, `src/bench/real-corpus.ts`)**: Replaced synthetic RAG-jargon filler as the primary demo dataset with **26 real published (`draft: false`) bilingual human essays (52 documents: 26 `zh-CN` + 26 `en`)** from `liyuk.com` covering everyday life (gifting pitfalls, makeup & skin observation, West Coast daily life, Tokyo wandering, reading archives), career & team building (promotion/interview checklists, building teams from scratch, referrals, decision documents), and practical engineering (anonymous static-blog comments, VLESS + Reality proxies, AI gateways, blog RAG, caching locality, tracing, multi-domain config, referral fraud control, SEO-to-GEO, comment architecture, AI 60-to-80). `fixtures/` stays strictly excluded from `npm pack` via `package.json` `"files"`.
+- **Plain-Human Queries & UX Overhaul (`docs/index.html`, `docs/app.js`, `docs/styles.css`, `src/demo/i18n.ts`)**:
+  - Replaced cryptic ML terminology with plain-human explanations across all 4 tabs (`1. Live Search Demo` / `1. 真人搜索对比`, `2. Chunk & Recall Matrix` / `2. 切块与召回对比`, `3. $0 Budget Calculator` / `3. 免费额度测算`, `4. Safety & Routing Rules` / `4. 防误答规则`).
+  - Set the default loaded query to relatable gifting pitfalls (`送礼物怎么避免踩雷？不知道对方色号和尺码怎么办？` / `How do I avoid gifting mistakes when I don't know their size or shade?`) and added **6 clickable bilingual human example query chips** right above the search bar (`🎁 Gifting pitfalls`, `💬 Blog comments`, `🚀 Career & promotion`, `🛠️ VLESS + Reality`, `🌧️ Out-of-scope`, `💊 Short query`) that auto-switch between ZH and EN.
+  - Added a crystal-clear **Abstention Shield Banner** (`🛡️ 站内文章没有答案 → 主动拒答，拦截 AI 瞎编`) in Vector & Hybrid columns alongside a false-alarm callout in Keyword Search when naive BM25 gets tricked by shared words.
+  - Redesigned result cards to show clickable `https://liyuk.com<path>` article links, section headings, and keyword-highlighted paragraph excerpts first, keeping technical paths and `sha256` hashes subtle at the bottom.
+- **Retriever & Tokenizer Refinements (`src/retrieval/bm25.ts`, `src/retrieval/hybrid.ts`, `src/retrieval/router.ts`, `src/retrieval/embedders.ts`, `src/corpus/tokenizer.ts`)**:
+  - Fixed BM25 best-passage selection so a shorter 2-term passage no longer disqualifies a document that contains a qualifying 3-term passage.
+  - Added automatic `minMatchingTerms=2` fallback for concise `<=12`-char short-topic bypasses in `retrieveWithContracts`, improved RRF tie-breaking by `vectorScore` then `bm25Score`, filtered English contraction fragments (`don`, `doesn`, etc.) in query stopwords, and expanded `DeterministicBilingualEmbedder` to 128 orthogonal concept dimensions covering all 26 real essay domains.
+- **Verification**: All `24/24` unit, CLI, i18n, and real-corpus tests pass; verified end-to-end in Playwright Chromium with 0 console/page errors; updated `hero`, `hero-zh`, `ablation-matrix`, and `budget-estimator` PNG/WebP screenshots.
+
 ## [1.2.0] - 2026-12-17
 
 ### Added

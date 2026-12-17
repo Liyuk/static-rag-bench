@@ -7,11 +7,12 @@ const CJK_STOP_BIGRAMS = new Set([
 ]);
 
 export const QUERY_STOP_TERMS = new Set([
-  'about', 'after', 'also', 'and', 'are', 'can', 'could', 'did', 'do', 'does', 'for', 'from',
-  'has', 'have', 'help', 'helps', 'how', 'in', 'into', 'is', 'it', 'its', 'me', 'my', 'of',
-  'on', 'or', 'our', 'please', 'should', 'tell', 'that', 'the', 'their', 'there', 'these',
-  'they', 'this', 'those', 'to', 'today', 'was', 'we', 'were', 'what', 'when', 'where',
-  'which', 'who', 'why', 'will', 'with', 'would', 'you', 'your',
+  'about', 'after', 'also', 'and', 'are', 'aren', 'can', 'could', 'couldn', 'did', 'didn', 'do',
+  'does', 'doesn', 'don', 'for', 'from', 'hadn', 'has', 'hasn', 'have', 'haven', 'help', 'helps',
+  'how', 'in', 'into', 'is', 'isn', 'it', 'its', 'me', 'my', 'of', 'on', 'or', 'our', 'please',
+  'should', 'shouldn', 'tell', 'that', 'the', 'their', 'there', 'these', 'they', 'this', 'those',
+  'to', 'today', 'was', 'wasn', 'we', 'were', 'weren', 'what', 'when', 'where', 'which', 'who',
+  'why', 'will', 'with', 'won', 'would', 'wouldn', 'you', 'your',
   ...CJK_STOP_BIGRAMS,
 ]);
 

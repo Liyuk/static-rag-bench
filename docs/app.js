@@ -1,6 +1,6 @@
 import { buildCanonicalPassageText } from './lib/corpus/chunker.js';
 import { ingestBrowserMarkdownFiles } from './lib/corpus/local-ingest.js';
-import { tokenizeUnique } from './lib/corpus/tokenizer.js';
+import { QUERY_STOP_TERMS, tokenizeUnique } from './lib/corpus/tokenizer.js';
 import { DeterministicBilingualEmbedder } from './lib/retrieval/embedders.js';
 import { retrieveWithContracts } from './lib/retrieval/router.js';
 import { simulateCloudflareBudget } from './lib/bench/budget.js';
@@ -42,6 +42,9 @@ const els = {
   byoCeilingFill: document.getElementById('byo-ceiling-fill'),
   byoCeilingPct: document.getElementById('byo-ceiling-pct'),
   byoFileChips: document.getElementById('byo-file-chips'),
+  exampleChipsRow: document.getElementById('example-chips-row'),
+  exampleChipsLabel: document.getElementById('example-chips-label'),
+  exampleChipsList: document.getElementById('example-chips-list'),
   presetSelect: document.getElementById('preset-select'),
   presetDesc: document.getElementById('preset-desc'),
   queryInput: document.getElementById('query-input'),
@@ -114,11 +117,15 @@ function detectLocaleFromQuery(query) {
 
 function highlightMatches(text, query) {
   const safe = escapeHtml(text);
-  const tokens = [...tokenizeUnique(query, { filterStopwords: true })].filter((tok) => tok.length >= 2);
+  const rawWords = (query.toLowerCase().match(/[a-z0-9-]{3,}/gu) ?? []).filter(
+    (w) => !QUERY_STOP_TERMS.has(w),
+  );
+  const stems = [...tokenizeUnique(query, { filterStopwords: true })].filter((tok) => tok.length >= 2);
+  const tokens = [...new Set([...rawWords, ...stems])]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 12);
   if (tokens.length === 0) return safe;
-  const escaped = tokens
-    .slice(0, 8)
-    .map((tok) => tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const escaped = tokens.map((tok) => tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   try {
     const re = new RegExp(`(${escaped.join('|')})`, 'giu');
     return safe.replace(re, '<mark>$1</mark>');
@@ -199,13 +206,53 @@ function updateChunkModeOptions() {
   }
 }
 
+function renderExampleChips() {
+  const pg = t().playground;
+  if (!els.exampleChipsRow || !els.exampleChipsList) return;
+  if (STATE.customCorpus) {
+    els.exampleChipsRow.hidden = true;
+    return;
+  }
+  els.exampleChipsRow.hidden = false;
+  if (els.exampleChipsLabel) {
+    els.exampleChipsLabel.textContent = pg.chipsLabel;
+  }
+  const activeQuery = els.queryInput.value.trim();
+  els.exampleChipsList.innerHTML = pg.exampleChips
+    .map((chip) => {
+      const isActive = activeQuery === chip.query;
+      return `<button class="example-chip${isActive ? ' active' : ''}" type="button" data-chip-id="${escapeHtml(chip.id)}" aria-pressed="${isActive}">${escapeHtml(chip.label)}</button>`;
+    })
+    .join('');
+
+  els.exampleChipsList.querySelectorAll('.example-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const chip = t().playground.exampleChips.find((c) => c.id === btn.dataset.chipId);
+      if (!chip) return;
+      els.queryInput.value = chip.query;
+      els.localeSelect.value = 'auto';
+      els.currentPathSelect.value = '';
+      if (STATE.summary) {
+        const matchCase = STATE.summary.evalCases.find((c) => c.question.trim() === chip.query.trim());
+        if (matchCase) {
+          els.presetSelect.value = matchCase.id;
+        }
+      }
+      renderExampleChips();
+      runPlaygroundQuery();
+    });
+  });
+}
+
 function renderByoPanelState() {
   const pg = t().playground;
   const byo = pg.byo;
   updateChunkModeOptions();
 
   if (!STATE.customCorpus) {
-    els.byoCorpusStatus.textContent = byo.sampleStatus;
+    const docCount = STATE.summary?.corpus?.documentCount ?? 52;
+    const essayCount = Math.round(docCount / 2);
+    els.byoCorpusStatus.textContent = byo.sampleStatus(essayCount, docCount);
     els.byoRestoreBtn.hidden = true;
     els.byoMetricsStrip.hidden = true;
     return;
@@ -337,12 +384,11 @@ function renderKpiCards() {
   if (!STATE.summary) return;
   const copy = t().kpis;
   const p300 = STATE.summary.corpus.passagesByChunkSize[300];
-  const p600 = STATE.summary.corpus.passagesByChunkSize[600];
   const p1200 = STATE.summary.corpus.passagesByChunkSize[1200];
   const pctGrow = (((p300.gzipKB - p1200.gzipKB) / p1200.gzipKB) * 100).toFixed(1);
 
   setText('kpi-label-corpus', copy.corpusLabel);
-  setText('kpi-corpus', copy.corpusValue(p300.passages, p600.passages));
+  setText('kpi-corpus', copy.corpusValue(STATE.summary.corpus.documentCount, p300.passages));
   setText('kpi-gzip', copy.corpusSub(p300.gzipKB.toFixed(1), pctGrow));
 
   const bestRow = STATE.summary.matrices.all.find(
@@ -624,6 +670,7 @@ function applyStaticUiCopy() {
   setText('footer-notes-link', copy.footer.fieldNotesLink);
 
   renderKpiCards();
+  renderExampleChips();
   renderByoPanelState();
   renderPresetSelect(true);
   renderCurrentPathSelect(true);
@@ -631,66 +678,100 @@ function applyStaticUiCopy() {
   renderAdoptDrawer();
 }
 
-function renderStrategyColumn(bodyEl, badgeEl, response, query, isDenseOrHybrid, topK = 3) {
+function renderStrategyColumn(
+  bodyEl,
+  badgeEl,
+  response,
+  query,
+  isDenseOrHybrid,
+  topK = 3,
+  peerAbstained = false,
+) {
   const pg = t().playground;
-  const decisionLabel = pg.decisions[response.decision] ?? response.decision;
 
   if (response.abstained || response.sources.length === 0) {
-    badgeEl.className = 'badge badge-amber';
-    badgeEl.textContent = pg.abstainedBadge;
-    const bestScoreStr =
-      response.bestVectorScore !== null ? response.bestVectorScore.toFixed(3) : 'N/A';
-    const reasonText = isDenseOrHybrid
-      ? pg.abstainedDenseReason(bestScoreStr, response.diagnostics.abstentionThreshold.toFixed(2))
-      : pg.abstainedBm25Reason;
-    bodyEl.innerHTML = `
-      <div class="abstain-box">
-        <strong>${escapeHtml(pg.abstainedTitle(decisionLabel))}</strong>
-        <div>${escapeHtml(reasonText)}</div>
-      </div>
-    `;
+    if (isDenseOrHybrid) {
+      badgeEl.className = 'badge badge-amber';
+      badgeEl.textContent = pg.abstainedBadge;
+      const bestScoreStr =
+        response.bestVectorScore !== null ? response.bestVectorScore.toFixed(3) : 'N/A';
+      const reasonText = pg.abstainedDenseReason(
+        bestScoreStr,
+        response.diagnostics.abstentionThreshold.toFixed(2),
+      );
+      bodyEl.innerHTML = `
+        <div class="abstain-shield" role="status">
+          <strong>${escapeHtml(pg.abstainedShieldTitle)}</strong>
+          <div>${escapeHtml(reasonText)}</div>
+        </div>
+      `;
+    } else {
+      badgeEl.className = 'badge';
+      badgeEl.textContent = pg.bm25EmptyBadge;
+      bodyEl.innerHTML = `
+        <div class="abstain-box abstain-box-neutral">
+          <strong>${escapeHtml(pg.abstainedBm25Title)}</strong>
+          <div>${escapeHtml(pg.abstainedBm25Reason)}</div>
+        </div>
+      `;
+    }
     return;
   }
 
-  badgeEl.className = 'badge badge-emerald';
+  badgeEl.className = peerAbstained ? 'badge badge-amber' : 'badge badge-emerald';
   badgeEl.textContent = pg.hitCountBadge(response.sources.length, response.decision);
 
-  bodyEl.innerHTML = response.sources
+  const falseAlarmHtml = peerAbstained
+    ? `<div class="bm25-false-alarm-note">${escapeHtml(pg.bm25FalseAlarmNote)}</div>`
+    : '';
+
+  const cardsHtml = response.sources
     .slice(0, topK)
     .map((hit, idx) => {
       const scoreParts = [];
       if (hit.bm25Score !== undefined) {
-        scoreParts.push(`${pg.scoreLabels.bm25} ${hit.bm25Score.toFixed(2)}`);
+        scoreParts.push(`${pg.scoreLabels.bm25} ${hit.bm25Score.toFixed(1)}`);
       }
       if (hit.vectorScore !== undefined) {
-        scoreParts.push(`${pg.scoreLabels.cos} ${hit.vectorScore.toFixed(3)}`);
+        scoreParts.push(`${pg.scoreLabels.cos} ${hit.vectorScore.toFixed(2)}`);
       }
-      if (hit.rrfScore !== undefined) {
-        scoreParts.push(`${pg.scoreLabels.rrf} ${hit.rrfScore.toFixed(4)}`);
+      if (scoreParts.length === 0 && hit.rrfScore !== undefined) {
+        scoreParts.push(`${pg.scoreLabels.rrf} ${hit.rrfScore.toFixed(3)}`);
       }
       if (scoreParts.length === 0) {
-        scoreParts.push(`${pg.scoreLabels.score} ${hit.score.toFixed(3)}`);
+        scoreParts.push(`${pg.scoreLabels.score} ${hit.score.toFixed(2)}`);
       }
 
       const crumb = hit.headingPath?.length ? hit.headingPath.join(' › ') : hit.headingId;
+      const headingPrefix = hit.headingPath?.length ? `${hit.headingPath.join(' / ')}\n` : '';
+      const cleanExcerpt =
+        headingPrefix && hit.matchedPassage.startsWith(headingPrefix)
+          ? hit.matchedPassage.slice(headingPrefix.length)
+          : hit.matchedPassage;
       const reasonLabel = pg.matchReasons[hit.matchReason] ?? hit.matchReason;
+      const isExternalBlogLink = !STATE.customCorpus && String(hit.url || '').startsWith('/');
+      const titleHtml = isExternalBlogLink
+        ? `<a class="hit-title hit-title-link" href="https://liyuk.com${escapeHtml(hit.url)}" target="_blank" rel="noreferrer">${escapeHtml(hit.title)} <span class="hit-ext-arrow" aria-hidden="true">&#8599;</span></a>`
+        : `<div class="hit-title">${escapeHtml(hit.title)}</div>`;
       return `
         <div class="hit-card ${idx === 0 ? 'rank-1' : ''}">
           <div class="hit-top">
             <span class="hit-rank">#${idx + 1} · ${escapeHtml(reasonLabel)}</span>
             <span class="badge">${escapeHtml(scoreParts.join(' · '))}</span>
           </div>
-          <div class="hit-title">${escapeHtml(hit.title)}</div>
-          <div class="hit-meta">
+          ${titleHtml}
+          <div class="hit-section">&sect; ${escapeHtml(crumb)}</div>
+          <p class="hit-excerpt">${highlightMatches(cleanExcerpt.slice(0, 280), query)}</p>
+          <div class="hit-tech-meta">
             <span>${escapeHtml(hit.url)}</span>
-            <span>&sect; ${escapeHtml(crumb)}</span>
             <span>sha256:${escapeHtml((hit.contentHash || '').slice(0, 8))}</span>
           </div>
-          <p class="hit-excerpt">${highlightMatches(hit.matchedPassage.slice(0, 260), query)}</p>
         </div>
       `;
     })
     .join('');
+
+  bodyEl.innerHTML = `${falseAlarmHtml}${cardsHtml}`;
 }
 
 function renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, elapsedMs, topK) {
@@ -712,9 +793,14 @@ function renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, el
     <span class="badge">${elapsedMs} ${escapeHtml(pg.msUnit)}</span>
   `;
 
-  renderStrategyColumn(els.bodyBm25, els.badgeBm25, bm25Res, query, false, topK);
-  renderStrategyColumn(els.bodyDense, els.badgeDense, denseRes, query, true, topK);
-  renderStrategyColumn(els.bodyHybrid, els.badgeHybrid, hybridRes, query, true, topK);
+  const bothVectorAbstained =
+    (denseRes.abstained || denseRes.sources.length === 0) &&
+    (hybridRes.abstained || hybridRes.sources.length === 0);
+
+  renderStrategyColumn(els.bodyBm25, els.badgeBm25, bm25Res, query, false, topK, bothVectorAbstained);
+  renderStrategyColumn(els.bodyDense, els.badgeDense, denseRes, query, true, topK, false);
+  renderStrategyColumn(els.bodyHybrid, els.badgeHybrid, hybridRes, query, true, topK, false);
+  renderExampleChips();
 }
 
 async function handleByoFiles(fileList) {
@@ -791,7 +877,7 @@ async function restoreSampleCorpus() {
   applyStaticUiCopy();
 
   if (STATE.summary) {
-    const defaultId = STATE.lang === 'zh' ? 'dev-zh-03' : 'dev-en-03';
+    const defaultId = STATE.lang === 'zh' ? 'dev-zh-01' : 'dev-en-01';
     const defaultCase =
       STATE.summary.evalCases.find((c) => c.id === defaultId) ?? STATE.summary.evalCases[0];
     if (defaultCase) {
@@ -1336,20 +1422,36 @@ async function switchUiLang(nextLang) {
   url.searchParams.set('lang', target);
   window.history.replaceState({}, '', url);
 
-  // If user is still viewing the initial default sample case, switch to the counterpart locale preset
+  // Switch default query OR active example chip to its counterpart in the target language
   if (STATE.summary && !STATE.customCorpus) {
-    const prevDefaultId = prevLang === 'zh' ? 'dev-zh-03' : 'dev-en-03';
-    const nextDefaultId = target === 'zh' ? 'dev-zh-03' : 'dev-en-03';
-    const prevDefault = STATE.summary.evalCases.find((c) => c.id === prevDefaultId);
-    const nextDefault = STATE.summary.evalCases.find((c) => c.id === nextDefaultId);
-    if (
-      prevDefault &&
-      nextDefault &&
-      els.presetSelect.value === prevDefaultId &&
-      els.queryInput.value.trim() === prevDefault.question.trim()
-    ) {
-      els.presetSelect.value = nextDefault.id;
-      els.queryInput.value = nextDefault.question;
+    const currentQ = els.queryInput.value.trim();
+    const prevChips = UI_COPY[prevLang].playground.exampleChips;
+    const nextChips = UI_COPY[target].playground.exampleChips;
+    const matchedChipIdx = prevChips.findIndex((c) => c.query.trim() === currentQ);
+
+    if (matchedChipIdx !== -1 && nextChips[matchedChipIdx]) {
+      const nextChipQuery = nextChips[matchedChipIdx].query;
+      els.queryInput.value = nextChipQuery;
+      els.localeSelect.value = 'auto';
+      const matchCase = STATE.summary.evalCases.find((c) => c.question.trim() === nextChipQuery.trim());
+      if (matchCase) {
+        els.presetSelect.value = matchCase.id;
+      }
+    } else {
+      const prevDefaultId = prevLang === 'zh' ? 'dev-zh-01' : 'dev-en-01';
+      const nextDefaultId = target === 'zh' ? 'dev-zh-01' : 'dev-en-01';
+      const prevDefault = STATE.summary.evalCases.find((c) => c.id === prevDefaultId);
+      const nextDefault = STATE.summary.evalCases.find((c) => c.id === nextDefaultId);
+      if (
+        prevDefault &&
+        nextDefault &&
+        els.presetSelect.value === prevDefaultId &&
+        currentQ === prevDefault.question.trim()
+      ) {
+        els.presetSelect.value = nextDefault.id;
+        els.queryInput.value = nextDefault.question;
+        els.localeSelect.value = 'auto';
+      }
     }
   }
 
@@ -1366,15 +1468,26 @@ async function init() {
   const res = await fetch('./data/demo-summary.json');
   STATE.summary = await res.json();
 
+  // Sync budget presets & initial slider from real-corpus passage counts
+  const p300 = STATE.summary.corpus.passagesByChunkSize[300]?.passages ?? 4224;
+  const p600 = STATE.summary.corpus.passagesByChunkSize[600]?.passages ?? 1904;
+  const bDemo = document.getElementById('b-preset-demo');
+  const bLiyuk = document.getElementById('b-preset-liyuk');
+  if (bDemo) bDemo.dataset.passages = String(p300);
+  if (bLiyuk) bLiyuk.dataset.passages = String(p600);
+  els.bPassages.value = String(p300);
+
   applyStaticUiCopy();
 
-  // Set default query to an illuminating paraphrase matching UI language
-  const defaultId = STATE.lang === 'zh' ? 'dev-zh-03' : 'dev-en-03';
+  // Set default query to relatable real-world gifting question matching UI language
+  const defaultId = STATE.lang === 'zh' ? 'dev-zh-01' : 'dev-en-01';
   const defaultCase =
     STATE.summary.evalCases.find((c) => c.id === defaultId) ?? STATE.summary.evalCases[0];
   els.presetSelect.value = defaultCase.id;
   els.queryInput.value = defaultCase.question;
+  els.localeSelect.value = 'auto';
   updatePresetDescription();
+  renderExampleChips();
 
   // Bind UI events
   els.langBtnZh.addEventListener('click', () => switchUiLang('zh'));

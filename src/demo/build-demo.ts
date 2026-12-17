@@ -8,10 +8,10 @@ import { DeterministicBilingualEmbedder } from '../retrieval/embedders.ts';
 import { simulateCloudflareBudget } from '../bench/budget.ts';
 import { runBenchmarkMatrix } from '../bench/runner.ts';
 import {
-  SYNTHETIC_DOCUMENTS,
-  SYNTHETIC_EVAL_CASES,
-  SYNTHETIC_SEED,
-} from '../bench/synthetic.ts';
+  loadRealCorpusDocuments,
+  REAL_CORPUS_EVAL_CASES,
+  REAL_CORPUS_SEED,
+} from '../bench/real-corpus.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -36,14 +36,17 @@ export async function buildDemoArtifacts(outDir: string): Promise<DemoBuildSumma
   const projectRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
   await execFileAsync('npx', ['tsc', '-p', 'tsconfig.demo.json'], { cwd: projectRoot });
 
+  const documents = await loadRealCorpusDocuments();
+  const evalCases = REAL_CORPUS_EVAL_CASES;
+
   const embedder = new DeterministicBilingualEmbedder(256);
   const chunkSizes = [300, 600, 1200] as const;
   const thresholds = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8];
 
   const [allReport, devReport, holdoutReport] = await Promise.all([
     runBenchmarkMatrix({
-      documents: SYNTHETIC_DOCUMENTS,
-      cases: SYNTHETIC_EVAL_CASES,
+      documents,
+      cases: evalCases,
       chunkSizes: [...chunkSizes],
       strategies: ['bm25', 'dense', 'hybrid-rrf'],
       thresholds,
@@ -51,8 +54,8 @@ export async function buildDemoArtifacts(outDir: string): Promise<DemoBuildSumma
       embedder,
     }),
     runBenchmarkMatrix({
-      documents: SYNTHETIC_DOCUMENTS,
-      cases: SYNTHETIC_EVAL_CASES,
+      documents,
+      cases: evalCases,
       chunkSizes: [...chunkSizes],
       strategies: ['bm25', 'dense', 'hybrid-rrf'],
       thresholds,
@@ -60,8 +63,8 @@ export async function buildDemoArtifacts(outDir: string): Promise<DemoBuildSumma
       embedder,
     }),
     runBenchmarkMatrix({
-      documents: SYNTHETIC_DOCUMENTS,
-      cases: SYNTHETIC_EVAL_CASES,
+      documents,
+      cases: evalCases,
       chunkSizes: [...chunkSizes],
       strategies: ['bm25', 'dense', 'hybrid-rrf'],
       thresholds,
@@ -77,7 +80,7 @@ export async function buildDemoArtifacts(outDir: string): Promise<DemoBuildSumma
 
   for (const chunkSize of chunkSizes) {
     const overlap = Math.min(Math.floor(chunkSize * 0.1), 120);
-    const built = buildCorpusArtifacts(SYNTHETIC_DOCUMENTS, { chunkSize, overlap });
+    const built = buildCorpusArtifacts(documents, { chunkSize, overlap });
     const sizes = measureIndexPayload(built.index);
     const passageVectors = await embedder.embed(built.passages.map((p) => p.canonicalText));
     passagesByChunkSize[chunkSize] = {
@@ -115,7 +118,7 @@ export async function buildDemoArtifacts(outDir: string): Promise<DemoBuildSumma
 
   const budgetCurves = [384, 768, 1024, 1536].map((dimensions) =>
     simulateCloudflareBudget({
-      passages: passagesByChunkSize[300]?.passages ?? 487,
+      passages: passagesByChunkSize[300]?.passages ?? 4224,
       dimensions,
       monthlyNewPassages: 100,
       expectedMonthlyQueries: 10_000,
@@ -123,7 +126,7 @@ export async function buildDemoArtifacts(outDir: string): Promise<DemoBuildSumma
   );
 
   const summaryBundle = {
-    seed: SYNTHETIC_SEED,
+    seed: REAL_CORPUS_SEED,
     generatedAt: new Date().toISOString(),
     embedder: {
       provider: embedder.provider,
@@ -132,17 +135,17 @@ export async function buildDemoArtifacts(outDir: string): Promise<DemoBuildSumma
       fingerprint: embedder.fingerprint,
     },
     corpus: {
-      documentCount: SYNTHETIC_DOCUMENTS.length,
-      evalCaseCount: SYNTHETIC_EVAL_CASES.length,
+      documentCount: documents.length,
+      evalCaseCount: evalCases.length,
       passagesByChunkSize,
-      articles: SYNTHETIC_DOCUMENTS.map((d) => ({
+      articles: documents.map((d) => ({
         url: d.url,
         title: d.title,
         locale: d.locale,
         tags: d.tags ?? [],
       })),
     },
-    evalCases: SYNTHETIC_EVAL_CASES,
+    evalCases,
     matrices: {
       all: allReport.rows,
       dev: devReport.rows,
@@ -155,9 +158,9 @@ export async function buildDemoArtifacts(outDir: string): Promise<DemoBuildSumma
   await writeFile(path.join(dataDir, 'demo-summary.json'), JSON.stringify(summaryBundle), 'utf8');
 
   return {
-    seed: SYNTHETIC_SEED,
-    documents: SYNTHETIC_DOCUMENTS.length,
-    evalCases: SYNTHETIC_EVAL_CASES.length,
+    seed: REAL_CORPUS_SEED,
+    documents: documents.length,
+    evalCases: evalCases.length,
     passagesByChunkSize,
     contractsPassed: allReport.contracts.filter((c) => c.passed).length,
     contractsTotal: allReport.contracts.length,

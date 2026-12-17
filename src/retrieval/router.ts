@@ -285,27 +285,39 @@ export async function retrieveWithContracts(
       };
     }
 
-    if ((exactTag || (enableShortTopicBypass && shortTopicFlag)) && bm25Out.results.length > 0) {
-      return {
-        query: request.query,
-        locale: request.locale,
-        strategy,
-        decision: exactTag ? 'tag-browse-bypass' : 'short-topic-bypass',
-        abstained: false,
-        bestVectorScore: denseOut.bestScore,
-        staleDroppedCount: denseOut.staleDroppedCount,
-        matchedTagLabel: exactTag,
-        sources: bm25Out.results.slice(0, limit),
-        diagnostics: {
-          queryTerms: bm25Out.queryTerms,
-          isCurrentPageQuestion: currentQuestionFlag,
-          isShortTopic: shortTopicFlag,
-          bm25CandidateCount: bm25Out.results.length,
-          denseCandidateCount: 0,
-          rrfK,
-          abstentionThreshold,
-        },
-      };
+    if (exactTag || (enableShortTopicBypass && shortTopicFlag)) {
+      const bypassResults =
+        bm25Out.results.length > 0
+          ? bm25Out.results
+          : shortTopicFlag
+            ? searchBM25(deps.index, request.query, request.locale, {
+                limit: 20,
+                minMatchingTerms: Math.min(2, minMatchingTerms),
+                enableTagBypass,
+              }).results
+            : [];
+      if (bypassResults.length > 0) {
+        return {
+          query: request.query,
+          locale: request.locale,
+          strategy,
+          decision: exactTag ? 'tag-browse-bypass' : 'short-topic-bypass',
+          abstained: false,
+          bestVectorScore: denseOut.bestScore,
+          staleDroppedCount: denseOut.staleDroppedCount,
+          matchedTagLabel: exactTag,
+          sources: bypassResults.slice(0, limit),
+          diagnostics: {
+            queryTerms: bm25Out.queryTerms,
+            isCurrentPageQuestion: currentQuestionFlag,
+            isShortTopic: shortTopicFlag,
+            bm25CandidateCount: bypassResults.length,
+            denseCandidateCount: 0,
+            rrfK,
+            abstentionThreshold,
+          },
+        };
+      }
     }
 
     return {
@@ -358,27 +370,39 @@ export async function retrieveWithContracts(
     };
   }
 
-  if ((exactTag || (enableShortTopicBypass && shortTopicFlag)) && bm25Out.results.length > 0) {
-    return {
-      query: request.query,
-      locale: request.locale,
-      strategy,
-      decision: exactTag ? 'tag-browse-bypass' : 'short-topic-bypass',
-      abstained: false,
-      bestVectorScore: denseOut.bestScore,
-      staleDroppedCount: denseOut.staleDroppedCount,
-      matchedTagLabel: exactTag,
-      sources: bm25Out.results.slice(0, limit),
-      diagnostics: {
-        queryTerms: bm25Out.queryTerms,
-        isCurrentPageQuestion: currentQuestionFlag,
-        isShortTopic: shortTopicFlag,
-        bm25CandidateCount: bm25Out.results.length,
-        denseCandidateCount: 0,
-        rrfK,
-        abstentionThreshold,
-      },
-    };
+  if (exactTag || (enableShortTopicBypass && shortTopicFlag)) {
+    const bypassResults =
+      bm25Out.results.length > 0
+        ? bm25Out.results
+        : shortTopicFlag
+          ? searchBM25(deps.index, request.query, request.locale, {
+              limit: 20,
+              minMatchingTerms: Math.min(2, minMatchingTerms),
+              enableTagBypass,
+            }).results
+          : [];
+    if (bypassResults.length > 0) {
+      return {
+        query: request.query,
+        locale: request.locale,
+        strategy,
+        decision: exactTag ? 'tag-browse-bypass' : 'short-topic-bypass',
+        abstained: false,
+        bestVectorScore: denseOut.bestScore,
+        staleDroppedCount: denseOut.staleDroppedCount,
+        matchedTagLabel: exactTag,
+        sources: bypassResults.slice(0, limit),
+        diagnostics: {
+          queryTerms: bm25Out.queryTerms,
+          isCurrentPageQuestion: currentQuestionFlag,
+          isShortTopic: shortTopicFlag,
+          bm25CandidateCount: bypassResults.length,
+          denseCandidateCount: 0,
+          rrfK,
+          abstentionThreshold,
+        },
+      };
+    }
   }
 
   return {

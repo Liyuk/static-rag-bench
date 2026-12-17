@@ -34,7 +34,7 @@ function l2Norm(vector: readonly number[]): number {
 const BILINGUAL_CONCEPT_CLUSTERS: ReadonlyArray<readonly string[]> = [
   ['varint', 'delta gap', 'posting', 'okapi', 'inverted index', '倒排', '变长编码', '差值编码', '词频饱和'],
   ['bigram', 'han run', 'porter', 'stemming', 'jieba', 'acronym', 'abbreviation', 'word normalizer', 'suffix stripper', '双字词', '汉字', '词干', '分词', '词库', '词片', '缩写'],
-  ['abstain', 'abstention', 'hallucinat', 'confabulat', 'un-gated', 'false retrieval', 'out-of-scope', '拒答', '门槛', '幻觉', '胡说', '无答案', '误召回'],
+  ['abstain', 'abstention', 'hallucinat', 'confabulat', 'un-gated', 'false retrieval', '门槛', '幻觉', '胡说', '无答案', '误召回'],
   ['rrf', 'reciprocal rank', 'k=60', 'rank fusion', 'score addition', '倒数排名', '融合公式', '按文章去重'],
   ['chunk size', 'overlap', 'representative excerpt', 'tripling', 'triple the paragraph', 'compressed transfer', 'gzipped', '切段', '分块', '代表片段', '段落数翻倍'],
   ['vectorize', 'ai search', 'autorag', 'neuron', '5m stored', '30m queried', '免费额度', '存储维度', '查询余量'],
@@ -50,6 +50,32 @@ const BILINGUAL_CONCEPT_CLUSTERS: ReadonlyArray<readonly string[]> = [
   ['ci wait', 'review backlog', 'commit count', 'throughput', 'feedback loop', 'shipping', 'code drafting', '发布周期', '代码生成', '代码评审', '排队', '提交数', '反馈回路', '提得飞快'],
   ['origin header', 'summarization proxy', 'prompt injection', '8,000', 'post body', 'client request', 'accept retrieved', '请求体', '同源校验', '总结器', '提示词注入', '浏览器'],
   ['kubernetes', 'helm', 'ragas', 'intercom', 'salesforce', 'zendesk', 'rbac', 'eks', 'gpu cluster'],
+  // Real human essay clusters (v1.3.0)
+  ['gifting', 'gift', 'gifts', 'shade', 'size', 'sizing', 'occasion', 'experience gift', 'custom gift', '送礼', '礼物', '踩雷', '色号', '尺码', '定制款', '体验类'],
+  ['makeup', 'foundation', 'skin tone', 'undertone', 'skin observation', 'concealer', 'setting powder', 'primer', 'everyday full makeup', 'daily makeup', '化妆', '底妆', '粉底', '肤色', '遮瑕', '定妆', '全妆', '修容'],
+  ['giscus', 'anonymous comment', 'comments mvp', 'likes', 'static blog', 'comment state', '匿名评论', '静态博客', '点赞', '评论 mvp'],
+  ['career', 'promotion', 'job interview', 'self-checklist', 'ten questions', '晋升', '跳槽', '面试', '自查清单', '核对', '职场发展'],
+  ['vless', 'reality', 'sing-box', 'return-to-china', 'return proxy', 'proxy', 'xtls', '回国代理', '踩坑', '代理'],
+  ['west coast', 'driving', 'commute', 'time zone', '西海岸', '开车', '时区', '参照物'],
+  ['tokyo', 'kamakura', 'subway', 'wandering', '东京', '镰仓', '地铁', '漫游'],
+  ['reading archive', 'book list', 'reading notes', 'oppenheimer', '读书档案', '书单', '阅读笔记', '待读书单'],
+  ['from scratch', 'design a team', 'growth path', 'delegation', '搭团队', '先设计什么', '梯队', '共同的目标感'],
+  ['ai gateway', 'backend scheduling', 'cost governance', 'execution target', 'token', '后端调度', '成本治理', '准入'],
+  ['blog rag', 'retrieval experiment', 'ai assistant', 'passage length', '站内 ai 助手', '检索方案', '段落切短'],
+  ['cache', 'locality', 'partition stickiness', 'warm set', 'hit rate', 'session identity', '缓存', '局部性', '命中率', '粘性', '热点'],
+  ['request id', 'trace system', 'observability', 'slow request', '可观测', '链路', '慢请求', '追踪'],
+  ['multi-domain', 'configuration layer', 'if-else', 'configuration center', '多业务域', '配置层', '配置中心', '解耦'],
+  ['referral reward', 'fraud control', 'anti-scam', 'three ledgers', 'entitlements', '营销活动', '增长系统', '权益', '三本账'],
+  ['seo to geo', 'geo loop', 'citation', 'answer evidence', 'discoverable pages', '回答证据', '可发现页面', '引用'],
+  ['comment 101', 'comment pipeline', 'moderation', 'read view', 'withdrawal', '评论101', '数据模型', '读取视图', '撤回'],
+  ['60 out of 100', 'pseudo-expert', 'last 20 points', '60 分', '伪专家', '剩下的 20 分', '真实生产'],
+  ['spoken ideas', 'decision document', 'decision-ready', '口语想法', '可决策的文档', '校准'],
+  ['top k', 'prioritization', 'subtraction', 'stop condition', '思维训练', '做减法', '必要条件', '停止条件'],
+  ['referral', 'forwarding a job', 'mutual recognition', '推荐不是转发', '征得意愿', '内推'],
+  ['what i mean', 'agency', 'borrow the structure', 'ai writes well', '我想说的', '想说的话', '代写', '被推着走', 'ai 写得很好'],
+  ['automatically create productivity', 'local acceleration', 'system value', 'bottleneck', 'system productivity', '局部提速', '系统价值', '大公司的瓶颈', '带来生产力', '个人变快'],
+  ['rebuilding this site', 'migration', 'moving house', '迁移不是搬家', '新的开始', '写作更轻'],
+  ['i miss you', 'cherishing', 'seeing', '后会友期', '看见', '珍惜'],
 ];
 
 function fnv1a32(str: string, seed = 0x811c9dc5): number {
@@ -74,7 +100,7 @@ export class DeterministicBilingualEmbedder implements Embedder {
       throw new RangeError('DeterministicBilingualEmbedder dimensions must be >= 64.');
     }
     this.dimensions = dimensions;
-    this.conceptDims = Math.min(54, Math.floor(dimensions / 4));
+    this.conceptDims = Math.min(128, Math.floor(dimensions / 2));
     this.projDims = dimensions - this.conceptDims;
     this.fingerprint = computeEmbedderFingerprint(this.provider, this.model, this.dimensions);
   }
@@ -123,8 +149,8 @@ export class DeterministicBilingualEmbedder implements Embedder {
       }
       if (hits > 0) {
         conceptMatches += 1;
-        const axisA = (clusterIdx * 3) % this.conceptDims;
-        const axisB = (clusterIdx * 3 + 1) % this.conceptDims;
+        const axisA = (clusterIdx * 2) % this.conceptDims;
+        const axisB = (clusterIdx * 2 + 1) % this.conceptDims;
         const weight = 1.0 + Math.min(3, hits) * 0.45;
         conceptVec[axisA]! += weight;
         conceptVec[axisB]! += weight * 0.45;

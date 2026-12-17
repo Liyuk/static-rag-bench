@@ -28,20 +28,22 @@ test('UI_COPY maintains complete EN/ZH key parity and non-empty copy across all 
   const zhKeys = collectKeys(UI_COPY.zh).sort();
   assert.deepEqual(enKeys, zhKeys);
 
-  assert.equal(UI_COPY.en.header.version, 'v1.2.0');
-  assert.equal(UI_COPY.zh.header.version, 'v1.2.0');
+  assert.equal(UI_COPY.en.header.version, 'v1.3.0');
+  assert.equal(UI_COPY.zh.header.version, 'v1.3.0');
   assert.ok(UI_COPY.en.playground.byo.restoreBtn.length > 0);
   assert.ok(UI_COPY.zh.playground.byo.restoreBtn.length > 0);
+  assert.equal(UI_COPY.en.playground.exampleChips.length, 6);
+  assert.equal(UI_COPY.zh.playground.exampleChips.length, 6);
 
-  // Verify required 4 tab names
-  assert.equal(UI_COPY.en.tabs.playground, '1. Live Query Playground');
-  assert.equal(UI_COPY.zh.tabs.playground, '1. 实时检索对照');
-  assert.equal(UI_COPY.en.tabs.matrix, '2. Ablation Matrix');
-  assert.equal(UI_COPY.zh.tabs.matrix, '2. 切块与策略消融矩阵');
-  assert.equal(UI_COPY.en.tabs.budget, '3. CF Budget Simulator');
-  assert.equal(UI_COPY.zh.tabs.budget, '3. Cloudflare 免费额度测算');
-  assert.equal(UI_COPY.en.tabs.contracts, '4. Routing Contracts');
-  assert.equal(UI_COPY.zh.tabs.contracts, '4. 路由契约验证');
+  // Verify simplified 4 tab names
+  assert.equal(UI_COPY.en.tabs.playground, '1. Live Search Demo');
+  assert.equal(UI_COPY.zh.tabs.playground, '1. 真人搜索对比');
+  assert.equal(UI_COPY.en.tabs.matrix, '2. Chunk & Recall Matrix');
+  assert.equal(UI_COPY.zh.tabs.matrix, '2. 切块与召回对比');
+  assert.equal(UI_COPY.en.tabs.budget, '3. $0 Budget Calculator');
+  assert.equal(UI_COPY.zh.tabs.budget, '3. 免费额度测算');
+  assert.equal(UI_COPY.en.tabs.contracts, '4. Safety & Routing Rules');
+  assert.equal(UI_COPY.zh.tabs.contracts, '4. 防误答规则');
 
   // Verify 3-step adoption drawer includes ingest, eval, and cloudflare-pages adapter
   for (const lang of ['en', 'zh'] as const) {

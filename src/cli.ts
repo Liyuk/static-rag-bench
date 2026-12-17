@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { ingestCorpusDirectory, loadCorpusFromDirectory } from './corpus/ingester.ts';
@@ -11,6 +12,11 @@ import {
 } from './retrieval/embedders.ts';
 import { simulateCloudflareBudget } from './bench/budget.ts';
 import { formatMatrixMarkdown, runBenchmarkMatrix } from './bench/runner.ts';
+import {
+  loadRealCorpusDocuments,
+  REAL_CORPUS_DIR,
+  REAL_CORPUS_EVAL_CASES,
+} from './bench/real-corpus.ts';
 import { SYNTHETIC_DOCUMENTS, SYNTHETIC_EVAL_CASES } from './bench/synthetic.ts';
 import { buildDemoArtifacts } from './demo/build-demo.ts';
 import type {
@@ -82,13 +88,13 @@ function parseNumberList(raw: string | boolean | undefined, fallback: number[]):
 }
 
 function printUsage(): void {
-  console.log(`static-rag-bench v1.2.0
+  console.log(`static-rag-bench v1.3.0
 
 Usage:
   static-rag-bench ingest --corpus <dir> [--out <dir>] [--framework astro|vitepress|docusaurus|hugo|markdown] [--chunk-size 600] [--overlap 60] [--max-passages 0] [--include-drafts]
   static-rag-bench eval [--corpus <dir> --cases <file.json>] [--strategy bm25|dense|hybrid-rrf] [--threshold 0.60] [--chunk-size 600] [--split all|dev|holdout] [--embedder deterministic|ollama|workers-ai|openai]
   static-rag-bench compare [--corpus <dir> --cases <file.json>] [--chunk-sizes 300,600,1200] [--thresholds 0.45,0.55,0.60,0.65,0.70] [--split all|dev|holdout] [--out <report.json>]
-  static-rag-bench budget [--passages 795] [--dims 1024] [--monthly-new 100] [--monthly-queries 10000] [--neurons-per-query 5]
+  static-rag-bench budget [--passages 4224] [--dims 1024] [--monthly-new 100] [--monthly-queries 10000] [--neurons-per-query 5]
   static-rag-bench sync-plan [--corpus <dir>] [--previous <manifest.json>] [--chunk-size 600] [--embedder deterministic|ollama|workers-ai] [--out <plan.json>]
   static-rag-bench build-demo [--out docs]
 `);
@@ -141,6 +147,8 @@ export async function runCli(argv: string[]): Promise<number> {
     return 0;
   }
 
+  const hasLocalRealCorpus = existsSync(REAL_CORPUS_DIR);
+
   if (command === 'eval' || command === 'compare') {
     const documents =
       typeof flags.corpus === 'string'
@@ -149,12 +157,16 @@ export async function runCli(argv: string[]): Promise<number> {
               includeDrafts: flags['include-drafts'] === true,
             })
           ).documents
-        : SYNTHETIC_DOCUMENTS;
+        : hasLocalRealCorpus
+          ? await loadRealCorpusDocuments()
+          : SYNTHETIC_DOCUMENTS;
 
     const cases: EvalCase[] =
       typeof flags.cases === 'string'
         ? (JSON.parse(await readFile(path.resolve(flags.cases), 'utf8')) as EvalCase[])
-        : SYNTHETIC_EVAL_CASES;
+        : hasLocalRealCorpus && typeof flags.corpus !== 'string'
+          ? REAL_CORPUS_EVAL_CASES
+          : SYNTHETIC_EVAL_CASES;
 
     const embedder = createEmbedderFromFlags(flags);
     const split = (typeof flags.split === 'string' ? flags.split : 'all') as 'all' | EvalCaseSplit;
@@ -212,7 +224,7 @@ export async function runCli(argv: string[]): Promise<number> {
 
   if (command === 'budget') {
     const report = simulateCloudflareBudget({
-      passages: Number(flags.passages ?? 795),
+      passages: Number(flags.passages ?? 4224),
       dimensions: Number(flags.dims ?? 1024),
       monthlyNewPassages: Number(flags['monthly-new'] ?? 100),
       expectedMonthlyQueries: Number(flags['monthly-queries'] ?? 10_000),
@@ -226,7 +238,9 @@ export async function runCli(argv: string[]): Promise<number> {
     const documents =
       typeof flags.corpus === 'string'
         ? (await loadCorpusFromDirectory(path.resolve(flags.corpus))).documents
-        : SYNTHETIC_DOCUMENTS;
+        : hasLocalRealCorpus
+          ? await loadRealCorpusDocuments()
+          : SYNTHETIC_DOCUMENTS;
     const built = buildCorpusArtifacts(documents, {
       chunkSize: Number(flags['chunk-size'] ?? 600),
       overlap: Number(flags.overlap ?? 60),

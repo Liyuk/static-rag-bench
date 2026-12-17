@@ -245,6 +245,7 @@ export function searchBM25(
     let bestPassageIndex = 0;
     let bestPassageScore = -1;
     let bestPassageTerms: string[] = [];
+    let bestPassageMeetsFloor = false;
 
     const candidatePassageIndices = new Set<number>(acc.passageTermHits.keys());
     if (candidatePassageIndices.size === 0 && excerptCount > 0) {
@@ -268,7 +269,13 @@ export function searchBM25(
         }
       }
 
-      if (passageScore > bestPassageScore) {
+      const combinedEvidenceSize = new Set([...acc.metadataTerms, ...hitTerms]).size;
+      const meetsFloor = combinedEvidenceSize >= requiredMatchingTerms;
+      if (
+        (meetsFloor && !bestPassageMeetsFloor) ||
+        (meetsFloor === bestPassageMeetsFloor && passageScore > bestPassageScore)
+      ) {
+        bestPassageMeetsFloor = meetsFloor;
         bestPassageScore = passageScore;
         bestPassageIndex = pid;
         bestPassageTerms = hitTerms;
