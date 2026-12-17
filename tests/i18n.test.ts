@@ -28,8 +28,10 @@ test('UI_COPY maintains complete EN/ZH key parity and non-empty copy across all 
   const zhKeys = collectKeys(UI_COPY.zh).sort();
   assert.deepEqual(enKeys, zhKeys);
 
-  assert.equal(UI_COPY.en.header.version, 'v1.1.0');
-  assert.equal(UI_COPY.zh.header.version, 'v1.1.0');
+  assert.equal(UI_COPY.en.header.version, 'v1.2.0');
+  assert.equal(UI_COPY.zh.header.version, 'v1.2.0');
+  assert.ok(UI_COPY.en.playground.byo.restoreBtn.length > 0);
+  assert.ok(UI_COPY.zh.playground.byo.restoreBtn.length > 0);
 
   // Verify required 4 tab names
   assert.equal(UI_COPY.en.tabs.playground, '1. Live Query Playground');

@@ -7,7 +7,7 @@ const execFileAsync = promisify(execFile);
 
 test('CLI supports help, budget, sync-plan, and eval subcommands cleanly', async () => {
   const helpOut = await execFileAsync('node', ['./bin/static-rag-bench.mjs', 'help']);
-  assert.match(helpOut.stdout, /static-rag-bench v1\.1\.0/);
+  assert.match(helpOut.stdout, /static-rag-bench v1\.2\.0/);
 
   const budgetOut = await execFileAsync('node', [
     './bin/static-rag-bench.mjs',

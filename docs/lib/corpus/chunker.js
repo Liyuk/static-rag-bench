@@ -179,11 +179,95 @@ function selectRepresentativeIndices(total, maxCount) {
     }
     return [...indices].sort((a, b) => a - b).slice(0, maxCount);
 }
+function chunkWindowedBlocks(blocks, chunkSize, overlap, mode) {
+    if (blocks.length === 0)
+        return [];
+    const charSpans = [];
+    const allChars = [];
+    for (let i = 0; i < blocks.length; i += 1) {
+        const block = blocks[i];
+        if (i > 0) {
+            allChars.push('\n', '\n');
+        }
+        const start = allChars.length;
+        const prefix = block.headingPath.length > 0 ? `${block.headingPath.join(' / ')}\n` : '';
+        const blockChars = Array.from(`${prefix}${block.text}`);
+        for (const ch of blockChars) {
+            allChars.push(ch);
+        }
+        charSpans.push({
+            start,
+            end: allChars.length,
+            headingId: block.headingId,
+            headingPath: block.headingPath,
+        });
+    }
+    const findHeadingAt = (pos) => {
+        for (const span of charSpans) {
+            if (pos <= span.end) {
+                return { headingId: span.headingId, headingPath: span.headingPath };
+            }
+        }
+        const last = charSpans[charSpans.length - 1];
+        return { headingId: last.headingId, headingPath: last.headingPath };
+    };
+    const effectiveOverlap = mode === 'fixed'
+        ? 0
+        : overlap > 0
+            ? Math.min(overlap, Math.floor(chunkSize * 0.6))
+            : Math.max(40, Math.floor(chunkSize * 0.25));
+    const chunks = [];
+    let offset = 0;
+    while (offset < allChars.length) {
+        while (offset < allChars.length && /\s/.test(allChars[offset])) {
+            offset += 1;
+        }
+        if (offset >= allChars.length)
+            break;
+        let end = Math.min(allChars.length, offset + chunkSize);
+        if (end < allChars.length &&
+            /[A-Za-z0-9]/.test(allChars[end - 1]) &&
+            /[A-Za-z0-9]/.test(allChars[end])) {
+            const floor = offset + Math.max(20, Math.floor(chunkSize * 0.5));
+            let back = end - 1;
+            while (back > floor && !/\s/.test(allChars[back]))
+                back -= 1;
+            if (/\s/.test(allChars[back]))
+                end = back;
+        }
+        const piece = allChars.slice(offset, end).join('').trim();
+        if (piece) {
+            const meta = findHeadingAt(offset);
+            chunks.push({
+                headingId: meta.headingId,
+                headingPath: meta.headingPath,
+                text: piece,
+            });
+        }
+        if (end >= allChars.length)
+            break;
+        if (mode === 'fixed') {
+            offset = end;
+        }
+        else {
+            let nextOffset = Math.max(offset + 1, end - effectiveOverlap);
+            while (nextOffset < end &&
+                nextOffset > offset &&
+                /[A-Za-z0-9]/.test(allChars[nextOffset - 1]) &&
+                /[A-Za-z0-9]/.test(allChars[nextOffset])) {
+                nextOffset += 1;
+            }
+            offset = nextOffset >= end ? end : nextOffset;
+        }
+    }
+    return chunks;
+}
 export function chunkDocument(document, options = {}) {
     const chunkSize = options.chunkSize ?? 600;
     const overlap = options.overlap ?? 0;
     const maxPassagesPerDoc = options.maxPassagesPerDoc ?? Number.POSITIVE_INFINITY;
     const minChunkLength = options.minChunkLength ?? 20;
+    const chunkMode = options.chunkMode ?? 'heading';
     if (!Number.isInteger(chunkSize) || chunkSize < 40) {
         throw new RangeError('chunkSize must be an integer >= 40.');
     }
@@ -197,53 +281,59 @@ export function chunkDocument(document, options = {}) {
         return `${prefix}${block.text}`;
     })
         .join('\n\n');
-    const rawChunks = [];
-    let accHeadingId = blocks[0]?.headingId ?? 'intro';
-    let accHeadingPath = blocks[0]?.headingPath ?? [];
-    let accBody = '';
-    const flushAcc = () => {
-        if (!accBody.trim())
-            return;
-        const prefix = accHeadingPath.length > 0 ? `${accHeadingPath.join(' / ')}\n` : '';
-        rawChunks.push({
-            headingId: accHeadingId,
-            headingPath: accHeadingPath,
-            text: `${prefix}${accBody.trim()}`,
-        });
-        accBody = '';
-    };
-    for (const block of blocks) {
-        const sameSection = block.headingId === accHeadingId && block.headingPath.join('/') === accHeadingPath.join('/');
-        const prefix = block.headingPath.length > 0 ? `${block.headingPath.join(' / ')}\n` : '';
-        const blockLen = prefix.length + block.text.length;
-        if (blockLen > chunkSize) {
-            flushAcc();
-            rawChunks.push(...splitParagraphWithHeading(block, chunkSize, overlap));
-            accHeadingId = block.headingId;
-            accHeadingPath = block.headingPath;
-            continue;
-        }
-        if (!sameSection) {
-            flushAcc();
-            accHeadingId = block.headingId;
-            accHeadingPath = block.headingPath;
-            accBody = block.text;
-            continue;
-        }
-        const nextCandidate = accBody ? `${accBody}\n\n${block.text}` : block.text;
-        if (prefix.length + nextCandidate.length > chunkSize && accBody) {
-            const previousBody = accBody;
-            flushAcc();
-            const tail = takeTrailingOverlap(previousBody, Math.min(overlap, Math.floor(chunkSize / 2)));
-            accBody = tail && prefix.length + tail.length + block.text.length + 1 <= chunkSize
-                ? `${tail} ${block.text}`
-                : block.text;
-        }
-        else {
-            accBody = nextCandidate;
-        }
+    let rawChunks = [];
+    if (chunkMode === 'fixed' || chunkMode === 'sliding') {
+        rawChunks = chunkWindowedBlocks(blocks, chunkSize, overlap, chunkMode);
     }
-    flushAcc();
+    else {
+        let accHeadingId = blocks[0]?.headingId ?? 'intro';
+        let accHeadingPath = blocks[0]?.headingPath ?? [];
+        let accBody = '';
+        const flushAcc = () => {
+            if (!accBody.trim())
+                return;
+            const prefix = accHeadingPath.length > 0 ? `${accHeadingPath.join(' / ')}\n` : '';
+            rawChunks.push({
+                headingId: accHeadingId,
+                headingPath: accHeadingPath,
+                text: `${prefix}${accBody.trim()}`,
+            });
+            accBody = '';
+        };
+        for (const block of blocks) {
+            const sameSection = block.headingId === accHeadingId && block.headingPath.join('/') === accHeadingPath.join('/');
+            const prefix = block.headingPath.length > 0 ? `${block.headingPath.join(' / ')}\n` : '';
+            const blockLen = prefix.length + block.text.length;
+            if (blockLen > chunkSize) {
+                flushAcc();
+                rawChunks.push(...splitParagraphWithHeading(block, chunkSize, overlap));
+                accHeadingId = block.headingId;
+                accHeadingPath = block.headingPath;
+                continue;
+            }
+            if (!sameSection) {
+                flushAcc();
+                accHeadingId = block.headingId;
+                accHeadingPath = block.headingPath;
+                accBody = block.text;
+                continue;
+            }
+            const nextCandidate = accBody ? `${accBody}\n\n${block.text}` : block.text;
+            if (prefix.length + nextCandidate.length > chunkSize && accBody) {
+                const previousBody = accBody;
+                flushAcc();
+                const tail = takeTrailingOverlap(previousBody, Math.min(overlap, Math.floor(chunkSize / 2)));
+                accBody =
+                    tail && prefix.length + tail.length + block.text.length + 1 <= chunkSize
+                        ? `${tail} ${block.text}`
+                        : block.text;
+            }
+            else {
+                accBody = nextCandidate;
+            }
+        }
+        flushAcc();
+    }
     const filteredChunks = rawChunks.filter((chunk) => chunk.text.length >= minChunkLength);
     const selectedIndices = selectRepresentativeIndices(filteredChunks.length, maxPassagesPerDoc);
     const selectedChunks = selectedIndices.map((idx) => filteredChunks[idx]);

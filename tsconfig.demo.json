@@ -15,9 +15,12 @@
   },
   "include": [
     "src/types.ts",
+    "src/corpus/sha256.ts",
     "src/corpus/frontmatter.ts",
     "src/corpus/tokenizer.ts",
     "src/corpus/chunker.ts",
+    "src/corpus/index-builder.ts",
+    "src/corpus/local-ingest.ts",
     "src/retrieval/bm25.ts",
     "src/retrieval/dense.ts",
     "src/retrieval/embedders.ts",

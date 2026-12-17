@@ -35,7 +35,6 @@ export interface UiDictionary {
   };
   header: {
     version: string;
-    seedBadge: string;
     subtitle: string;
     adoptBtn: string;
     githubRepo: string;
@@ -68,6 +67,8 @@ export interface UiDictionary {
   playground: {
     presetLabel: string;
     presetCustomDesc: string;
+    presetCustomCorpusLabel: string;
+    presetCustomCorpusDesc: (fileCount: number, chunkMode: string, chunkSize: number) => string;
     presetMeta: (
       split: EvalCaseSplit,
       kind: EvalCaseKind,
@@ -85,8 +86,12 @@ export interface UiDictionary {
     localeAuto: string;
     localeEn: string;
     localeZh: string;
+    chunkModeLabel: string;
+    chunkModes: Record<'heading' | 'fixed' | 'sliding', string>;
     chunkLabel: string;
     chunkOption: (size: number, passages: number) => string;
+    topKLabel: string;
+    topKOption: (k: number) => string;
     thresholdLabel: string;
     currentPathLabel: string;
     currentPathNone: string;
@@ -119,6 +124,27 @@ export interface UiDictionary {
       cos: string;
       rrf: string;
       score: string;
+    };
+    byo: {
+      badge: string;
+      title: string;
+      dropPrompt: string;
+      browseBtn: string;
+      restoreBtn: string;
+      sampleStatus: string;
+      customStatus: (fileCount: number, docCount: number, passageCount: number) => string;
+      sampleChunkModeHint: string;
+      sizeRawLabel: string;
+      sizeGzipLabel: string;
+      sizeGzipEstSuffix: string;
+      sizeGzipExactSuffix: string;
+      cfCeilingLabel: string;
+      cfCeilingPass: string;
+      cfCeilingOver: string;
+      errorNoSupported: string;
+      errorNoPassages: string;
+      skippedNote: (count: number) => string;
+      moreFilesNote: (count: number) => string;
     };
     footnote: string;
   };
@@ -253,10 +279,9 @@ export const UI_COPY: Record<UiLang, UiDictionary> = {
         'Zero-LLM-judge benchmark comparing Static BM25, Dense Vectors, and Hybrid RRF (k=60) with cosine abstention gates, routing contracts, and Cloudflare free-tier math.',
     },
     header: {
-      version: 'v1.1.0',
-      seedBadge: 'Seed 20261214 · 32 Bilingual Docs · 48 Eval Cases',
+      version: 'v1.2.0',
       subtitle:
-        'Offline, zero-LLM-judge retrieval ablation, abstention gate, routing contract, and Cloudflare free-tier explorer.',
+        'Offline, zero-LLM-judge retrieval ablation, abstention gate, routing contract, and Cloudflare free-tier lab.',
       adoptBtn: 'Deploy in 3 Steps',
       githubRepo: 'GitHub Repo',
       landscape: 'Landscape',
@@ -289,6 +314,9 @@ export const UI_COPY: Record<UiLang, UiDictionary> = {
       presetLabel: 'Eval Preset (48 Labeled Cases)',
       presetCustomDesc:
         'Custom live query · comparing Static BM25, 256d Dense Cosine, and Hybrid RRF (k=60) in browser',
+      presetCustomCorpusLabel: 'Local BYO Corpus Active (type any live query →)',
+      presetCustomCorpusDesc: (fileCount, chunkMode, chunkSize) =>
+        `Browser-local index · ${fileCount} files · ${chunkMode} chunking @ ${chunkSize} chars · zero upload`,
       presetMeta: (split, kind, sourceType, locale) => {
         const splitText = split === 'dev' ? 'Dev Split' : 'Locked Holdout';
         const kindMap: Record<EvalCaseKind, string> = {
@@ -319,8 +347,16 @@ export const UI_COPY: Record<UiLang, UiDictionary> = {
       localeAuto: 'Auto-detect',
       localeEn: 'English (en)',
       localeZh: '中文 (zh-CN)',
+      chunkModeLabel: 'Chunking',
+      chunkModes: {
+        heading: 'Heading-aware',
+        fixed: 'Fixed window',
+        sliding: 'Sliding window',
+      },
       chunkLabel: 'Chunk Size',
       chunkOption: (size, passages) => `${size} chars (${passages} passages)`,
+      topKLabel: 'Top-K',
+      topKOption: (k) => `Top ${k}`,
       thresholdLabel: 'Abstention Gate',
       currentPathLabel: 'Current Path',
       currentPathNone: 'None (Sitewide)',
@@ -375,6 +411,29 @@ export const UI_COPY: Record<UiLang, UiDictionary> = {
         cos: 'Cos',
         rrf: 'RRF',
         score: 'Score',
+      },
+      byo: {
+        badge: '100% Browser-Local · Zero Upload',
+        title: 'Bring Your Own Markdown Corpus',
+        dropPrompt: 'Drop .md, .mdx, or .txt files here to benchmark locally in-browser',
+        browseBtn: 'Select Local Files',
+        restoreBtn: 'Restore Sample Corpus',
+        sampleStatus: 'Sample Benchmark · 32 bilingual articles active',
+        customStatus: (fileCount, docCount, passageCount) =>
+          `Local Corpus · ${fileCount} files (${docCount} docs · ${passageCount} passages)`,
+        sampleChunkModeHint:
+          'Frozen sample uses heading-aware snapshots; drop local .md/.mdx/.txt files to switch fixed / heading / sliding live.',
+        sizeRawLabel: 'Uncompressed Index',
+        sizeGzipLabel: 'Gzipped Index',
+        sizeGzipEstSuffix: ' (est.)',
+        sizeGzipExactSuffix: ' (gzip)',
+        cfCeilingLabel: 'CF Pages 25 MiB Ceiling',
+        cfCeilingPass: 'WITHIN 25 MiB',
+        cfCeilingOver: 'EXCEEDS 25 MiB',
+        errorNoSupported: 'No readable .md, .mdx, or .txt files were found in your selection.',
+        errorNoPassages: 'Selected files produced 0 indexable passages.',
+        skippedNote: (count) => `Skipped ${count} unsupported or empty file(s).`,
+        moreFilesNote: (count) => `+${count} more`,
       },
       footnote:
         'Methodology: Runs the exact compiled TypeScript tokenizer, varint BM25 decoder, and 256d deterministic bilingual embedder in-browser. Re-calibrate the cosine threshold when deploying @cf/baai/bge-m3 in production.',
@@ -552,7 +611,7 @@ export { onRequest } from 'static-rag-bench/adapter/cloudflare-pages';`,
       linkAdapterDesc: 'Inspect the drop-in Cloudflare Pages edge handler source',
     },
     footer: {
-      seedNote: 'static-rag-bench v1.1.0 · Deterministic Seed 20261214 · MIT License',
+      seedNote: 'static-rag-bench v1.2.0 · Zero-Judge Retrieval & Edge Budget Lab · MIT License',
       repoLink: 'Liyuk/static-rag-bench',
       astroLink: 'Liyuk/astro-fourfold',
       fieldNotesLink: 'liyuk.com FIELD NOTES',
@@ -566,8 +625,7 @@ export { onRequest } from 'static-rag-bench/adapter/cloudflare-pages';`,
         '零大模型裁判离线评测套件：并排对比静态 BM25、稠密向量与混合 RRF (k=60)，验证余弦拒答门槛、路由契约与 Cloudflare 免费额度上限。',
     },
     header: {
-      version: 'v1.1.0',
-      seedBadge: '种子 20261214 · 32 篇双语文档 · 48 道评测题',
+      version: 'v1.2.0',
       subtitle:
         '离线、零大模型裁判的检索消融、拒答门槛、路由契约与 Cloudflare 免费额度交互实验室。',
       adoptBtn: '3 步快速接入',
@@ -602,6 +660,9 @@ export { onRequest } from 'static-rag-bench/adapter/cloudflare-pages';`,
       presetLabel: '评测预设题库（48 道标注用例）',
       presetCustomDesc:
         '自定义实时检索 · 在浏览器内同源执行静态 BM25、256 维稠密余弦与混合 RRF (k=60)',
+      presetCustomCorpusLabel: '已切换至本地导入语料（请在右侧输入任意查询 →）',
+      presetCustomCorpusDesc: (fileCount, chunkMode, chunkSize) =>
+        `浏览器本地索引 · ${fileCount} 个文件 · ${chunkMode} 切段 @ ${chunkSize} 字符 · 零上传`,
       presetMeta: (split, kind, sourceType, locale) => {
         const splitText = split === 'dev' ? '开发集 Dev' : '锁定保留集 Holdout';
         const kindMap: Record<EvalCaseKind, string> = {
@@ -633,8 +694,16 @@ export { onRequest } from 'static-rag-bench/adapter/cloudflare-pages';`,
       localeAuto: '自动识别',
       localeEn: '英文 (en)',
       localeZh: '中文 (zh-CN)',
+      chunkModeLabel: '切段策略',
+      chunkModes: {
+        heading: '标题感知 (heading)',
+        fixed: '定长窗口 (fixed)',
+        sliding: '滑动重叠 (sliding)',
+      },
       chunkLabel: '切块长度',
       chunkOption: (size, passages) => `${size} 字符（${passages} 片段）`,
+      topKLabel: '返回条数',
+      topKOption: (k) => `Top ${k}`,
       thresholdLabel: '余弦拒答门槛',
       currentPathLabel: '当前页面路径',
       currentPathNone: '无（全站检索）',
@@ -696,6 +765,29 @@ export { onRequest } from 'static-rag-bench/adapter/cloudflare-pages';`,
         cos: '余弦',
         rrf: 'RRF',
         score: '得分',
+      },
+      byo: {
+        badge: '100% 浏览器本地 · 零上传',
+        title: '导入本地 Markdown 语料实时评测',
+        dropPrompt: '拖拽多个 .md / .mdx / .txt 文件到此处，直接在浏览器内切段建索引',
+        browseBtn: '选择本地文件',
+        restoreBtn: '恢复示例语料',
+        sampleStatus: '当前：示例基准（32 篇双语工程文章）',
+        customStatus: (fileCount, docCount, passageCount) =>
+          `当前：本地语料 · ${fileCount} 个文件（${docCount} 篇文档 · ${passageCount} 片段）`,
+        sampleChunkModeHint:
+          '示例语料使用冻结的标题感知快照；拖入本地 .md/.mdx/.txt 文件即可实时切换定长 / 标题 / 滑动切段。',
+        sizeRawLabel: '未压缩索引',
+        sizeGzipLabel: 'Gzip 体积',
+        sizeGzipEstSuffix: '（估算）',
+        sizeGzipExactSuffix: '（gzip）',
+        cfCeilingLabel: 'CF Pages 25 MiB 上限',
+        cfCeilingPass: '未超限 ≤ 25 MiB',
+        cfCeilingOver: '超出 25 MiB',
+        errorNoSupported: '所选文件中未找到可读的 .md、.mdx 或 .txt 文件。',
+        errorNoPassages: '所选文件未能生成可索引的文本片段。',
+        skippedNote: (count) => `已跳过 ${count} 个不支持或空文件。`,
+        moreFilesNote: (count) => `等共 +${count} 个文件`,
       },
       footnote:
         '方法说明：浏览器端与 Node CLI 共用同一套编译后的 TypeScript 分词器、Varint BM25 解码器与 256 维确定性双语嵌入器；生产环境部署 @cf/baai/bge-m3 时请按实测数据微调余弦门槛。',
@@ -873,7 +965,7 @@ export { onRequest } from 'static-rag-bench/adapter/cloudflare-pages';`,
       linkAdapterDesc: '查看即插即用 Cloudflare Pages 边缘函数源码',
     },
     footer: {
-      seedNote: 'static-rag-bench v1.1.0 · 确定性种子 20261214 · MIT 开源协议',
+      seedNote: 'static-rag-bench v1.2.0 · 零大模型裁判静态检索与边缘配额实验室 · MIT 开源协议',
       repoLink: 'Liyuk/static-rag-bench',
       astroLink: 'Liyuk/astro-fourfold',
       fieldNotesLink: 'liyuk.com 工程笔记',

@@ -1,4 +1,5 @@
 import { buildCanonicalPassageText } from './lib/corpus/chunker.js';
+import { ingestBrowserMarkdownFiles } from './lib/corpus/local-ingest.js';
 import { tokenizeUnique } from './lib/corpus/tokenizer.js';
 import { DeterministicBilingualEmbedder } from './lib/retrieval/embedders.js';
 import { retrieveWithContracts } from './lib/retrieval/router.js';
@@ -8,6 +9,8 @@ import { resolveUiLang, UI_COPY } from './lib/demo/i18n.js';
 const STATE = {
   summary: null,
   corpusCache: new Map(),
+  customCorpus: null,
+  customRawFiles: [],
   embedder: new DeterministicBilingualEmbedder(256),
   activeTab: 'playground',
   lang: resolveUiLang(window.location.search),
@@ -25,12 +28,28 @@ const els = {
   adoptSteps: document.getElementById('adopt-steps'),
   tabs: [...document.querySelectorAll('.tab-btn')],
   panels: [...document.querySelectorAll('.panel')],
+  byoPanel: document.getElementById('byo-panel'),
+  byoDropzone: document.getElementById('byo-dropzone'),
+  byoFileInput: document.getElementById('byo-file-input'),
+  byoBrowseBtn: document.getElementById('byo-browse-btn'),
+  byoRestoreBtn: document.getElementById('byo-restore-btn'),
+  byoCorpusStatus: document.getElementById('byo-corpus-status'),
+  byoFeedback: document.getElementById('byo-feedback'),
+  byoMetricsStrip: document.getElementById('byo-metrics-strip'),
+  byoRawVal: document.getElementById('byo-raw-val'),
+  byoGzipVal: document.getElementById('byo-gzip-val'),
+  byoCeilingBadge: document.getElementById('byo-ceiling-badge'),
+  byoCeilingFill: document.getElementById('byo-ceiling-fill'),
+  byoCeilingPct: document.getElementById('byo-ceiling-pct'),
+  byoFileChips: document.getElementById('byo-file-chips'),
   presetSelect: document.getElementById('preset-select'),
   presetDesc: document.getElementById('preset-desc'),
   queryInput: document.getElementById('query-input'),
   runBtn: document.getElementById('run-query-btn'),
   localeSelect: document.getElementById('locale-select'),
+  chunkModeSelect: document.getElementById('chunk-mode-select'),
   chunkSelect: document.getElementById('chunk-select'),
+  topKSelect: document.getElementById('topk-select'),
   thresholdSlider: document.getElementById('threshold-slider'),
   thresholdVal: document.getElementById('threshold-val'),
   currentPathSelect: document.getElementById('current-path-select'),
@@ -86,6 +105,9 @@ function escapeHtml(value) {
 
 function detectLocaleFromQuery(query) {
   if (els.localeSelect.value !== 'auto') return els.localeSelect.value;
+  if (STATE.customCorpus && STATE.customCorpus.localesPresent.length === 1) {
+    return STATE.customCorpus.localesPresent[0];
+  }
   const hanMatches = query.match(/\p{Script=Han}/gu) ?? [];
   return hanMatches.length >= 2 ? 'zh-CN' : 'en';
 }
@@ -140,9 +162,98 @@ function setActiveTab(tabName) {
   window.history.replaceState({}, '', url);
 }
 
+function formatByteSize(bytes) {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  }
+  if (bytes >= 1024) {
+    return `${(bytes / 1024).toFixed(2)} KB`;
+  }
+  return `${bytes} B`;
+}
+
+function setByoFeedback(message, isError = false) {
+  if (!message) {
+    els.byoFeedback.hidden = true;
+    els.byoFeedback.textContent = '';
+    els.byoFeedback.classList.remove('is-error');
+    return;
+  }
+  els.byoFeedback.hidden = false;
+  els.byoFeedback.textContent = message;
+  els.byoFeedback.classList.toggle('is-error', isError);
+}
+
+function updateChunkModeOptions() {
+  const isCustom = Boolean(STATE.customCorpus);
+  for (const opt of els.chunkModeSelect.options) {
+    if (opt.value === 'fixed' || opt.value === 'sliding') {
+      opt.disabled = !isCustom;
+    }
+  }
+  if (!isCustom) {
+    els.chunkModeSelect.value = 'heading';
+    els.chunkModeSelect.title = t().playground.byo.sampleChunkModeHint;
+  } else {
+    els.chunkModeSelect.title = '';
+  }
+}
+
+function renderByoPanelState() {
+  const pg = t().playground;
+  const byo = pg.byo;
+  updateChunkModeOptions();
+
+  if (!STATE.customCorpus) {
+    els.byoCorpusStatus.textContent = byo.sampleStatus;
+    els.byoRestoreBtn.hidden = true;
+    els.byoMetricsStrip.hidden = true;
+    return;
+  }
+
+  const bundle = STATE.customCorpus;
+  const fp = bundle.footprint;
+  els.byoCorpusStatus.textContent = byo.customStatus(
+    bundle.fileNames.length,
+    bundle.documents.length,
+    bundle.artifacts.passages.length,
+  );
+  els.byoRestoreBtn.hidden = false;
+  els.byoMetricsStrip.hidden = false;
+
+  els.byoRawVal.textContent = `${formatByteSize(fp.rawBytes)} (${fp.rawBytes.toLocaleString('en-US')} B)`;
+  const gzipSuffix = fp.gzipEstimated ? byo.sizeGzipEstSuffix : byo.sizeGzipExactSuffix;
+  els.byoGzipVal.textContent = `${formatByteSize(fp.gzipBytes)}${gzipSuffix}`;
+
+  const pctDisplay = fp.gzipPctOfCfLimit < 0.01 && fp.gzipBytes > 0 ? '<0.01%' : `${fp.gzipPctOfCfLimit.toFixed(2)}%`;
+  els.byoCeilingPct.textContent = `${pctDisplay} (${formatByteSize(fp.gzipBytes)} / 25 MiB)`;
+  els.byoCeilingFill.style.width = `${Math.min(100, Math.max(fp.gzipBytes > 0 ? 1.5 : 0, fp.gzipPctOfCfLimit))}%`;
+  els.byoCeilingFill.className = `progress-fill ${!fp.withinCfAssetLimit ? 'danger' : fp.gzipPctOfCfLimit >= 70 ? 'warn' : ''}`;
+  els.byoCeilingBadge.className = `badge ${fp.withinCfAssetLimit ? 'badge-emerald' : 'badge-red'}`;
+  els.byoCeilingBadge.textContent = fp.withinCfAssetLimit ? byo.cfCeilingPass : byo.cfCeilingOver;
+
+  const shownFiles = bundle.fileNames.slice(0, 6);
+  const extraCount = bundle.fileNames.length - shownFiles.length;
+  const chipsHtml = shownFiles
+    .map((name) => `<span class="token-chip">${escapeHtml(name)}</span>`)
+    .join('');
+  const extraHtml =
+    extraCount > 0 ? `<span class="token-chip">${escapeHtml(byo.moreFilesNote(extraCount))}</span>` : '';
+  els.byoFileChips.innerHTML = `${chipsHtml}${extraHtml}`;
+}
+
 function renderPresetSelect(preserveSelection = true) {
   if (!STATE.summary) return;
   const copy = t().playground;
+
+  if (STATE.customCorpus) {
+    els.presetSelect.disabled = true;
+    els.presetSelect.innerHTML = `<option value="__byo__">${escapeHtml(copy.presetCustomCorpusLabel)}</option>`;
+    els.presetSelect.value = '__byo__';
+    return;
+  }
+
+  els.presetSelect.disabled = false;
   const prevValue = preserveSelection ? els.presetSelect.value : '';
 
   const groups = {
@@ -182,17 +293,18 @@ function renderPresetSelect(preserveSelection = true) {
 }
 
 function renderCurrentPathSelect(preserveSelection = true) {
-  if (!STATE.summary) return;
+  if (!STATE.summary && !STATE.customCorpus) return;
   const copy = t().playground;
   const prevValue = preserveSelection ? els.currentPathSelect.value : '';
-  const articleOpts = STATE.summary.corpus.articles
+  const docs = STATE.customCorpus ? STATE.customCorpus.documents : STATE.summary.corpus.articles;
+  const articleOpts = docs
     .map(
       (a) =>
         `<option value="${escapeHtml(a.url)}">[${escapeHtml(copy.localeTag(a.locale))}] ${escapeHtml(a.title.slice(0, 48))}</option>`,
     )
     .join('');
   els.currentPathSelect.innerHTML = `<option value="">${escapeHtml(copy.currentPathNone)}</option>${articleOpts}`;
-  if (prevValue) {
+  if (prevValue && docs.some((d) => d.url === prevValue)) {
     els.currentPathSelect.value = prevValue;
   }
 }
@@ -200,6 +312,14 @@ function renderCurrentPathSelect(preserveSelection = true) {
 function updatePresetDescription() {
   if (!STATE.summary) return;
   const copy = t().playground;
+  if (STATE.customCorpus) {
+    els.presetDesc.textContent = copy.presetCustomCorpusDesc(
+      STATE.customCorpus.fileNames.length,
+      copy.chunkModes[STATE.customCorpus.chunkMode] ?? STATE.customCorpus.chunkMode,
+      STATE.customCorpus.chunkSize,
+    );
+    return;
+  }
   const picked = STATE.summary.evalCases.find((c) => c.id === els.presetSelect.value);
   if (picked && els.queryInput.value.trim() === picked.question.trim()) {
     els.presetDesc.textContent = copy.presetMeta(
@@ -353,7 +473,6 @@ function applyStaticUiCopy() {
 
   // Header
   setText('version-badge', copy.header.version);
-  setText('seed-badge', copy.header.seedBadge);
   setText('header-subtitle', copy.header.subtitle);
   setText('open-adopt-btn', copy.header.adoptBtn);
   setText('link-github', copy.header.githubRepo);
@@ -370,8 +489,17 @@ function applyStaticUiCopy() {
   setText('tab-btn-budget', copy.tabs.budget);
   setText('tab-btn-contracts', copy.tabs.contracts);
 
-  // Tab 1: Playground controls & headings
+  // Tab 1: BYO-Markdown Workbench & Playground controls
   const pg = copy.playground;
+  setText('byo-badge', pg.byo.badge);
+  setText('byo-title', pg.byo.title);
+  setText('byo-drop-prompt', pg.byo.dropPrompt);
+  setText('byo-browse-btn', pg.byo.browseBtn);
+  setText('byo-restore-btn', pg.byo.restoreBtn);
+  setText('byo-raw-label', pg.byo.sizeRawLabel);
+  setText('byo-gzip-label', pg.byo.sizeGzipLabel);
+  setText('byo-ceiling-label', pg.byo.cfCeilingLabel);
+
   setText('label-preset-select', pg.presetLabel);
   setText('label-query-input', pg.queryLabel);
   els.queryInput.setAttribute('placeholder', pg.queryPlaceholder);
@@ -380,16 +508,33 @@ function applyStaticUiCopy() {
   els.localeSelect.querySelector('option[value="auto"]').textContent = pg.localeAuto;
   els.localeSelect.querySelector('option[value="en"]').textContent = pg.localeEn;
   els.localeSelect.querySelector('option[value="zh-CN"]').textContent = pg.localeZh;
+  setText('label-chunk-mode-select', pg.chunkModeLabel);
+  for (const mode of ['heading', 'fixed', 'sliding']) {
+    const opt = els.chunkModeSelect.querySelector(`option[value="${mode}"]`);
+    if (opt) opt.textContent = pg.chunkModes[mode];
+  }
   setText('label-chunk-select', pg.chunkLabel);
+  setText('label-topk-select', pg.topKLabel);
+  for (const k of [3, 5]) {
+    const opt = els.topKSelect.querySelector(`option[value="${k}"]`);
+    if (opt) opt.textContent = pg.topKOption(k);
+  }
 
   if (STATE.summary) {
     const byChunk = STATE.summary.corpus.passagesByChunkSize;
     for (const size of [300, 600, 1200]) {
-      const passages = byChunk[size]?.passages ?? 0;
+      const passages =
+        STATE.customCorpus && Number(els.chunkSelect.value) === size
+          ? STATE.customCorpus.artifacts.passages.length
+          : (byChunk[size]?.passages ?? 0);
       const opt1 = els.chunkSelect.querySelector(`option[value="${size}"]`);
-      if (opt1) opt1.textContent = pg.chunkOption(size, passages);
+      if (opt1) {
+        opt1.textContent = STATE.customCorpus && Number(els.chunkSelect.value) !== size
+          ? `${size} ${STATE.lang === 'zh' ? '字符' : 'chars'}`
+          : pg.chunkOption(size, passages);
+      }
       const opt2 = els.matrixChunk.querySelector(`option[value="${size}"]`);
-      if (opt2) opt2.textContent = copy.matrix.chunkOption(size, passages);
+      if (opt2) opt2.textContent = copy.matrix.chunkOption(size, byChunk[size]?.passages ?? 0);
     }
   }
 
@@ -479,13 +624,14 @@ function applyStaticUiCopy() {
   setText('footer-notes-link', copy.footer.fieldNotesLink);
 
   renderKpiCards();
+  renderByoPanelState();
   renderPresetSelect(true);
   renderCurrentPathSelect(true);
   updatePresetDescription();
   renderAdoptDrawer();
 }
 
-function renderStrategyColumn(bodyEl, badgeEl, response, query, isDenseOrHybrid) {
+function renderStrategyColumn(bodyEl, badgeEl, response, query, isDenseOrHybrid, topK = 3) {
   const pg = t().playground;
   const decisionLabel = pg.decisions[response.decision] ?? response.decision;
 
@@ -506,11 +652,11 @@ function renderStrategyColumn(bodyEl, badgeEl, response, query, isDenseOrHybrid)
     return;
   }
 
-  badgeEl.className = 'badge badge-accent';
+  badgeEl.className = 'badge badge-emerald';
   badgeEl.textContent = pg.hitCountBadge(response.sources.length, response.decision);
 
   bodyEl.innerHTML = response.sources
-    .slice(0, 3)
+    .slice(0, topK)
     .map((hit, idx) => {
       const scoreParts = [];
       if (hit.bm25Score !== undefined) {
@@ -547,7 +693,7 @@ function renderStrategyColumn(bodyEl, badgeEl, response, query, isDenseOrHybrid)
     .join('');
 }
 
-function renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, elapsedMs) {
+function renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, elapsedMs, topK) {
   const pg = t().playground;
   const termsHtml = hybridRes.diagnostics.queryTerms.length
     ? hybridRes.diagnostics.queryTerms
@@ -556,19 +702,106 @@ function renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, el
         .join('')
     : `<span class="token-chip">${escapeHtml(pg.telemetryDeictic)}</span>`;
 
-  els.telemetryTokens.innerHTML = `<strong>${escapeHtml(pg.telemetryLocale)}</strong> <span class="badge">${escapeHtml(pg.localeTag(locale))}</span> <strong>${escapeHtml(pg.telemetryTokens)}</strong> ${termsHtml}`;
+  els.telemetryTokens.innerHTML = `<strong>${escapeHtml(pg.telemetryLocale)}</strong> <span class="badge badge-cobalt">${escapeHtml(pg.localeTag(locale))}</span> <strong>${escapeHtml(pg.telemetryTokens)}</strong> ${termsHtml}`;
   const bestCos =
     hybridRes.bestVectorScore !== null ? hybridRes.bestVectorScore.toFixed(3) : 'N/A';
   const decisionLabel = pg.decisions[hybridRes.decision] ?? hybridRes.decision;
   els.telemetryDecision.innerHTML = `
     <span>${escapeHtml(pg.telemetryBestCosine)} <strong>${bestCos}</strong></span>
-    <span class="badge ${hybridRes.abstained ? 'badge-amber' : 'badge-accent'}">${escapeHtml(decisionLabel)}</span>
+    <span class="badge ${hybridRes.abstained ? 'badge-amber' : 'badge-emerald'}">${escapeHtml(decisionLabel)}</span>
     <span class="badge">${elapsedMs} ${escapeHtml(pg.msUnit)}</span>
   `;
 
-  renderStrategyColumn(els.bodyBm25, els.badgeBm25, bm25Res, query, false);
-  renderStrategyColumn(els.bodyDense, els.badgeDense, denseRes, query, true);
-  renderStrategyColumn(els.bodyHybrid, els.badgeHybrid, hybridRes, query, true);
+  renderStrategyColumn(els.bodyBm25, els.badgeBm25, bm25Res, query, false, topK);
+  renderStrategyColumn(els.bodyDense, els.badgeDense, denseRes, query, true, topK);
+  renderStrategyColumn(els.bodyHybrid, els.badgeHybrid, hybridRes, query, true, topK);
+}
+
+async function handleByoFiles(fileList) {
+  const pg = t().playground;
+  const files = [...(fileList ?? [])];
+  if (files.length === 0) return;
+
+  const rawInputs = await Promise.all(
+    files.map(async (f) => ({
+      name: f.name,
+      path: f.webkitRelativePath || f.name,
+      content: await f.text(),
+    })),
+  );
+
+  const chunkSize = Number(els.chunkSelect.value) || 300;
+  const chunkMode = els.chunkModeSelect.value || 'heading';
+  const bundle = await ingestBrowserMarkdownFiles(rawInputs, {
+    chunkMode,
+    chunkSize,
+    embedder: STATE.embedder,
+  });
+
+  if (bundle.documents.length === 0) {
+    setByoFeedback(pg.byo.errorNoSupported, true);
+    return;
+  }
+  if (bundle.artifacts.passages.length === 0) {
+    setByoFeedback(pg.byo.errorNoPassages, true);
+    return;
+  }
+
+  STATE.customRawFiles = rawInputs;
+  STATE.customCorpus = bundle;
+  els.localeSelect.value = 'auto';
+  setByoFeedback(bundle.skippedFiles.length > 0 ? pg.byo.skippedNote(bundle.skippedFiles.length) : '');
+
+  // If the query still equals one of the sample benchmark presets, switch to a query derived from the first dropped doc
+  const currentQ = els.queryInput.value.trim();
+  const matchesSamplePreset =
+    !currentQ || (STATE.summary?.evalCases.some((c) => c.question.trim() === currentQ) ?? false);
+  if (matchesSamplePreset && bundle.documents[0]) {
+    const firstDoc = bundle.documents[0];
+    const seedText = firstDoc.title || firstDoc.body.slice(0, 80);
+    els.queryInput.value = seedText.slice(0, 80).trim();
+  }
+
+  applyStaticUiCopy();
+  renderCurrentPathSelect(false);
+  await runPlaygroundQuery();
+}
+
+async function rechunkByoCorpus() {
+  if (!STATE.customCorpus || STATE.customRawFiles.length === 0) return;
+  const chunkSize = Number(els.chunkSelect.value) || 300;
+  const chunkMode = els.chunkModeSelect.value || 'heading';
+  STATE.customCorpus = await ingestBrowserMarkdownFiles(STATE.customRawFiles, {
+    chunkMode,
+    chunkSize,
+    embedder: STATE.embedder,
+  });
+  applyStaticUiCopy();
+  await runPlaygroundQuery();
+}
+
+async function restoreSampleCorpus() {
+  STATE.customCorpus = null;
+  STATE.customRawFiles = [];
+  els.byoFileInput.value = '';
+  els.chunkModeSelect.value = 'heading';
+  els.localeSelect.value = 'auto';
+  setByoFeedback('');
+
+  applyStaticUiCopy();
+
+  if (STATE.summary) {
+    const defaultId = STATE.lang === 'zh' ? 'dev-zh-03' : 'dev-en-03';
+    const defaultCase =
+      STATE.summary.evalCases.find((c) => c.id === defaultId) ?? STATE.summary.evalCases[0];
+    if (defaultCase) {
+      els.presetSelect.value = defaultCase.id;
+      els.queryInput.value = defaultCase.question;
+    }
+    els.currentPathSelect.value = '';
+    updatePresetDescription();
+  }
+  await runPlaygroundQuery();
 }
 
 async function runPlaygroundQuery() {
@@ -578,13 +811,14 @@ async function runPlaygroundQuery() {
   updatePresetDescription();
 
   const chunkSize = Number(els.chunkSelect.value);
+  const topK = Number(els.topKSelect.value) || 3;
   const threshold = Number(els.thresholdSlider.value);
   els.thresholdVal.textContent = threshold.toFixed(2);
   document.querySelectorAll('.gate-label').forEach((el) => {
     el.textContent = threshold.toFixed(2);
   });
 
-  const corpus = await loadCorpusChunk(chunkSize);
+  const corpus = STATE.customCorpus ?? (await loadCorpusChunk(chunkSize));
   const locale = detectLocaleFromQuery(query);
   const currentPath = els.currentPathSelect.value || undefined;
   const pinCurrentPage = els.togglePinning.checked;
@@ -607,7 +841,7 @@ async function runPlaygroundQuery() {
         query,
         locale,
         strategy: 'bm25',
-        limit: 3,
+        limit: topK,
         currentPath,
         pinCurrentPage,
         enableTagBypass: enableBypass,
@@ -621,7 +855,7 @@ async function runPlaygroundQuery() {
         locale,
         strategy: 'dense',
         abstentionThreshold: threshold,
-        limit: 3,
+        limit: topK,
         currentPath,
         pinCurrentPage,
         enableTagBypass: enableBypass,
@@ -635,7 +869,7 @@ async function runPlaygroundQuery() {
         locale,
         strategy: 'hybrid-rrf',
         abstentionThreshold: threshold,
-        limit: 3,
+        limit: topK,
         currentPath,
         pinCurrentPage,
         enableTagBypass: enableBypass,
@@ -646,8 +880,8 @@ async function runPlaygroundQuery() {
   ]);
   const elapsedMs = (performance.now() - t0).toFixed(1);
 
-  STATE.lastPlaygroundArgs = { bm25Res, denseRes, hybridRes, query, locale, elapsedMs };
-  renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, elapsedMs);
+  STATE.lastPlaygroundArgs = { bm25Res, denseRes, hybridRes, query, locale, elapsedMs, topK };
+  renderPlaygroundResults(bm25Res, denseRes, hybridRes, query, locale, elapsedMs, topK);
 }
 
 function renderMatrixView() {
@@ -719,15 +953,15 @@ function renderThresholdChart(rows) {
   const gridLines = [0, 25, 50, 75, 100]
     .map((pct) => {
       const y = yFor(pct);
-      return `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#e5e7eb" stroke-dasharray="3,3" />
-              <text x="${pad.l - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#6b7280">${pct}%</text>`;
+      return `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="3,3" />
+              <text x="${pad.l - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#64748b">${pct}%</text>`;
     })
     .join('');
 
   const xLabels = hybridRows
     .map((r, i) => {
       const x = xFor(i, hybridRows.length);
-      return `<text x="${x}" y="${H - 10}" text-anchor="middle" font-size="10.5" fill="#4b5563">${r.abstentionThreshold.toFixed(2)}</text>`;
+      return `<text x="${x}" y="${H - 10}" text-anchor="middle" font-size="10.5" fill="#475569">${r.abstentionThreshold.toFixed(2)}</text>`;
     })
     .join('');
 
@@ -738,10 +972,10 @@ function renderThresholdChart(rows) {
   const gateIdx = hybridRows.findIndex((r) => Math.abs(r.abstentionThreshold - 0.6) < 0.01);
   const gateLine =
     gateIdx >= 0
-      ? `<line x1="${xFor(gateIdx, hybridRows.length)}" y1="${pad.t}" x2="${xFor(gateIdx, hybridRows.length)}" y2="${H - pad.b}" stroke="#0f766e" stroke-dasharray="4,3" stroke-width="1.5" />`
+      ? `<line x1="${xFor(gateIdx, hybridRows.length)}" y1="${pad.t}" x2="${xFor(gateIdx, hybridRows.length)}" y2="${H - pad.b}" stroke="#047857" stroke-dasharray="4,3" stroke-width="1.5" />`
       : '';
 
-  els.chartThreshold.innerHTML = `${gridLines}${gateLine}${polyline(hPts, '#0f766e')}${polyline(dPts, '#1d4ed8')}${polyline(oPts, '#b91c1c')}${xLabels}`;
+  els.chartThreshold.innerHTML = `${gridLines}${gateLine}${polyline(hPts, '#047857')}${polyline(dPts, '#1d4ed8')}${polyline(oPts, '#b91c1c')}${xLabels}`;
 }
 
 function renderChunkChart(byChunk) {
@@ -766,14 +1000,14 @@ function renderChunkChart(byChunk) {
       return `
         <rect x="${groupX}" y="${yPass}" width="${barW}" height="${hPass}" rx="4" fill="#1d4ed8" />
         <text x="${groupX + barW / 2}" y="${yPass - 5}" text-anchor="middle" font-size="10.5" fill="#1d4ed8" font-weight="700">${item.passages}</text>
-        <rect x="${groupX + barW + 8}" y="${yGzip}" width="${barW}" height="${hGzip}" rx="4" fill="#0f766e" />
-        <text x="${groupX + barW * 1.5 + 8}" y="${yGzip - 5}" text-anchor="middle" font-size="10.5" fill="#0f766e" font-weight="700">${item.gzipKB.toFixed(0)}KB</text>
-        <text x="${groupX + barW + 4}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#4b5563">${size}${escapeHtml(unit)}</text>
+        <rect x="${groupX + barW + 8}" y="${yGzip}" width="${barW}" height="${hGzip}" rx="4" fill="#047857" />
+        <text x="${groupX + barW * 1.5 + 8}" y="${yGzip - 5}" text-anchor="middle" font-size="10.5" fill="#047857" font-weight="700">${item.gzipKB.toFixed(0)}KB</text>
+        <text x="${groupX + barW + 4}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#475569">${size}${escapeHtml(unit)}</text>
       `;
     })
     .join('');
 
-  els.chartChunk.innerHTML = `<line x1="${pad.l}" y1="${pad.t + plotH}" x2="${W - pad.r}" y2="${pad.t + plotH}" stroke="#d1d5db" />${bars}`;
+  els.chartChunk.innerHTML = `<line x1="${pad.l}" y1="${pad.t + plotH}" x2="${W - pad.r}" y2="${pad.t + plotH}" stroke="#cbd5e1" />${bars}`;
 }
 
 function renderBudgetView() {
@@ -928,7 +1162,7 @@ function renderBudgetBreakEvenChart(passages, dimensions, monthlyNewPassages, ne
 
   els.chartBudget.innerHTML = `
     ${grid}
-    <polyline fill="none" stroke="#0f766e" stroke-width="2.5" points="${customPts.join(' ')}" />
+    <polyline fill="none" stroke="#047857" stroke-width="2.5" points="${customPts.join(' ')}" />
     <polyline fill="none" stroke="#b45309" stroke-width="2.5" points="${aiPts.join(' ')}" />
     ${labels}
   `;
@@ -1081,7 +1315,7 @@ async function runLiveContractsUI() {
       <article class="contract-card">
         <div class="contract-head">
           <strong>${escapeHtml(ct.names[c.name] ?? c.name)}</strong>
-          <span class="badge ${c.passed ? 'badge-accent' : 'badge-red'}">${escapeHtml(c.passed ? ct.statusPass : ct.statusFail)} · ${c.passedAssertions}/${c.totalAssertions}</span>
+          <span class="badge ${c.passed ? 'badge-emerald' : 'badge-red'}">${escapeHtml(c.passed ? ct.statusPass : ct.statusFail)} · ${c.passedAssertions}/${c.totalAssertions}</span>
         </div>
         <ul class="contract-list">
           ${c.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
@@ -1102,8 +1336,8 @@ async function switchUiLang(nextLang) {
   url.searchParams.set('lang', target);
   window.history.replaceState({}, '', url);
 
-  // If user is still viewing the initial default case, switch to the counterpart locale preset
-  if (STATE.summary) {
+  // If user is still viewing the initial default sample case, switch to the counterpart locale preset
+  if (STATE.summary && !STATE.customCorpus) {
     const prevDefaultId = prevLang === 'zh' ? 'dev-zh-03' : 'dev-en-03';
     const nextDefaultId = target === 'zh' ? 'dev-zh-03' : 'dev-en-03';
     const prevDefault = STATE.summary.evalCases.find((c) => c.id === prevDefaultId);
@@ -1155,6 +1389,39 @@ async function init() {
     }
   });
 
+  // BYO-Markdown Dropzone & File Selection
+  els.byoBrowseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.byoFileInput.click();
+  });
+  els.byoDropzone.addEventListener('click', () => {
+    els.byoFileInput.click();
+  });
+  els.byoDropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      els.byoFileInput.click();
+    }
+  });
+  els.byoFileInput.addEventListener('change', (e) => {
+    handleByoFiles(e.target.files);
+  });
+  els.byoDropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    els.byoDropzone.classList.add('drag-active');
+  });
+  els.byoDropzone.addEventListener('dragleave', () => {
+    els.byoDropzone.classList.remove('drag-active');
+  });
+  els.byoDropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    els.byoDropzone.classList.remove('drag-active');
+    if (e.dataTransfer?.files?.length) {
+      handleByoFiles(e.dataTransfer.files);
+    }
+  });
+  els.byoRestoreBtn.addEventListener('click', restoreSampleCorpus);
+
   els.tabs.forEach((btn) =>
     btn.addEventListener('click', () => {
       setActiveTab(btn.dataset.tab);
@@ -1162,6 +1429,7 @@ async function init() {
   );
 
   els.presetSelect.addEventListener('change', () => {
+    if (STATE.customCorpus) return;
     const picked = STATE.summary.evalCases.find((c) => c.id === els.presetSelect.value);
     if (!picked) return;
     els.queryInput.value = picked.question;
@@ -1175,7 +1443,22 @@ async function init() {
     if (e.key === 'Enter') runPlaygroundQuery();
   });
   els.localeSelect.addEventListener('change', runPlaygroundQuery);
-  els.chunkSelect.addEventListener('change', runPlaygroundQuery);
+  els.chunkModeSelect.addEventListener('change', () => {
+    if (STATE.customCorpus) {
+      rechunkByoCorpus();
+    } else {
+      els.chunkModeSelect.value = 'heading';
+      runPlaygroundQuery();
+    }
+  });
+  els.chunkSelect.addEventListener('change', () => {
+    if (STATE.customCorpus) {
+      rechunkByoCorpus();
+    } else {
+      runPlaygroundQuery();
+    }
+  });
+  els.topKSelect.addEventListener('change', runPlaygroundQuery);
   els.thresholdSlider.addEventListener('input', runPlaygroundQuery);
   els.currentPathSelect.addEventListener('change', runPlaygroundQuery);
   els.toggleTagBypass.addEventListener('change', runPlaygroundQuery);

@@ -8,19 +8,22 @@
       name="description"
       content="Zero-LLM-judge benchmark comparing Static BM25, Dense Vectors, and Hybrid RRF (k=60) with cosine abstention gates, routing contracts, and Cloudflare free-tier math."
     />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d4ed8'/%3E%3Cpath d='M8 22V10h4v12H8zm6 0V7h4v15h-4zm6 0v-8h4v8h-4z' fill='%23ffffff'/%3E%3C/svg%3E"
+    />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main class="shell">
       <header class="topbar">
-        <div>
+        <div class="brand-block">
           <div class="brand-row">
             <h1>static-rag-bench</h1>
-            <span class="badge badge-accent" id="version-badge">v1.1.0</span>
-            <span class="badge" id="seed-badge">Seed 20261214 · 32 Bilingual Docs · 48 Eval Cases</span>
+            <span class="badge badge-cobalt" id="version-badge">v1.2.0</span>
           </div>
           <p class="subtitle" id="header-subtitle">
-            Offline, zero-LLM-judge retrieval ablation, abstention gate, routing contract, and Cloudflare free-tier explorer.
+            Offline, zero-LLM-judge retrieval ablation, abstention gate, routing contract, and Cloudflare free-tier lab.
           </p>
         </div>
         <nav class="top-links" aria-label="Project documentation links">
@@ -39,22 +42,22 @@
       </header>
 
       <section class="kpi-grid" id="kpi-grid" aria-label="Frozen benchmark highlights">
-        <div class="kpi-card">
+        <div class="kpi-card kpi-cobalt">
           <div class="kpi-label" id="kpi-label-corpus">Frozen Corpus (300c / 600c)</div>
           <div class="kpi-value" id="kpi-corpus">487 / 271 passages</div>
           <div class="kpi-sub" id="kpi-gzip">217.4 KB gzip (+10.6% vs 1200c)</div>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card kpi-emerald">
           <div class="kpi-label" id="kpi-label-hybrid">Hybrid RRF (k=60 @ 0.60)</div>
           <div class="kpi-value" id="kpi-hybrid">100.0% Hit@1</div>
           <div class="kpi-sub" id="kpi-evidence">90.0% Evid Hit@3 · MRR 1.000</div>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card kpi-emerald">
           <div class="kpi-label" id="kpi-label-abstain">Abstention Precision (0.60)</div>
           <div class="kpi-value" id="kpi-abstain">100.0% Precision</div>
           <div class="kpi-sub" id="kpi-oos">0.0% OOS False (vs BM25 50.0%)</div>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card kpi-cobalt">
           <div class="kpi-label" id="kpi-label-cf">CF Free Vectorize (1024d)</div>
           <div class="kpi-value" id="kpi-cf">28,709 queries/mo</div>
           <div class="kpi-sub" id="kpi-aisearch">28.71× Cloudflare AI Search free cap (1k/mo)</div>
@@ -78,6 +81,61 @@
 
       <!-- TAB 1: PLAYGROUND -->
       <section class="panel active" id="panel-playground" role="tabpanel" aria-labelledby="tab-btn-playground">
+        <!-- BYO-MARKDOWN LOCAL CORPUS WORKBENCH -->
+        <div class="card byo-card" id="byo-panel">
+          <div class="byo-head">
+            <div class="byo-title-group">
+              <span class="badge badge-cobalt" id="byo-badge">100% Browser-Local · Zero Upload</span>
+              <strong class="byo-title" id="byo-title">Bring Your Own Markdown Corpus</strong>
+              <span class="byo-status-text" id="byo-corpus-status">Sample Benchmark · 32 bilingual articles active</span>
+            </div>
+            <div class="byo-actions">
+              <button class="btn-restore" id="byo-restore-btn" type="button" hidden>Restore Sample Corpus</button>
+            </div>
+          </div>
+
+          <div class="byo-dropzone" id="byo-dropzone" role="button" tabindex="0" aria-labelledby="byo-drop-prompt">
+            <input
+              id="byo-file-input"
+              type="file"
+              multiple
+              accept=".md,.mdx,.txt,text/markdown,text/plain"
+              hidden
+            />
+            <div class="byo-drop-main">
+              <span class="byo-drop-icon" aria-hidden="true">&#8682;</span>
+              <span class="byo-drop-prompt" id="byo-drop-prompt">Drop .md, .mdx, or .txt files here to benchmark locally in-browser</span>
+            </div>
+            <button class="btn-secondary" id="byo-browse-btn" type="button">Select Local Files</button>
+          </div>
+
+          <div class="byo-feedback" id="byo-feedback" role="status" aria-live="polite" hidden></div>
+
+          <div class="byo-metrics-strip" id="byo-metrics-strip" hidden>
+            <div class="byo-metric-cell">
+              <span class="byo-metric-label" id="byo-raw-label">Uncompressed Index</span>
+              <span class="byo-metric-value" id="byo-raw-val">0 KB</span>
+            </div>
+            <div class="byo-metric-cell">
+              <span class="byo-metric-label" id="byo-gzip-label">Gzipped Index</span>
+              <span class="byo-metric-value" id="byo-gzip-val">0 KB</span>
+            </div>
+            <div class="byo-metric-cell byo-ceiling-cell">
+              <div class="byo-ceiling-top">
+                <span class="byo-metric-label" id="byo-ceiling-label">CF Pages 25 MiB Ceiling</span>
+                <span class="badge badge-emerald" id="byo-ceiling-badge">WITHIN 25 MiB</span>
+              </div>
+              <div class="byo-ceiling-bar">
+                <div class="progress-track byo-track">
+                  <div class="progress-fill" id="byo-ceiling-fill" style="width: 0%"></div>
+                </div>
+                <span class="byo-ceiling-pct" id="byo-ceiling-pct">0.00%</span>
+              </div>
+            </div>
+            <div class="byo-files-cell" id="byo-file-chips"></div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="controls-grid">
             <div class="field">
@@ -103,11 +161,28 @@
             </div>
 
             <div class="field-inline">
+              <label for="chunk-mode-select" id="label-chunk-mode-select">Chunking</label>
+              <select id="chunk-mode-select">
+                <option value="heading">Heading-aware</option>
+                <option value="fixed" disabled>Fixed window</option>
+                <option value="sliding" disabled>Sliding window</option>
+              </select>
+            </div>
+
+            <div class="field-inline">
               <label for="chunk-select" id="label-chunk-select">Chunk Size</label>
               <select id="chunk-select">
                 <option value="300">300 chars (487 passages)</option>
                 <option value="600">600 chars (271 passages)</option>
                 <option value="1200">1200 chars (224 passages)</option>
+              </select>
+            </div>
+
+            <div class="field-inline">
+              <label for="topk-select" id="label-topk-select">Top-K</label>
+              <select id="topk-select">
+                <option value="3" selected>Top 3</option>
+                <option value="5">Top 5</option>
               </select>
             </div>
 
@@ -203,7 +278,7 @@
               </select>
             </div>
           </div>
-          <span class="badge badge-accent" id="matrix-snapshot-badge">Zero LLM Judge · Deterministic Snapshot</span>
+          <span class="badge badge-emerald" id="matrix-snapshot-badge">Zero LLM Judge · Deterministic Snapshot</span>
         </div>
 
         <div class="warning-banner" id="matrix-warning" hidden></div>
@@ -212,7 +287,7 @@
           <div class="chart-card">
             <h2 class="chart-title" id="title-threshold-chart">Abstention Threshold Curve (300c Chunk Snapshot)</h2>
             <div class="chart-legend">
-              <span><span class="legend-dot" style="background:#0f766e;"></span><span id="legend-hybrid-hit">Hybrid RRF Hit@1 %</span></span>
+              <span><span class="legend-dot" style="background:#047857;"></span><span id="legend-hybrid-hit">Hybrid RRF Hit@1 %</span></span>
               <span><span class="legend-dot" style="background:#1d4ed8;"></span><span id="legend-dense-evid">Dense Evid Hit@3 %</span></span>
               <span><span class="legend-dot" style="background:#b91c1c;"></span><span id="legend-oos-false">OOS False Retrieval %</span></span>
             </div>
@@ -222,7 +297,7 @@
             <h2 class="chart-title" id="title-chunk-chart">Passages vs Gzipped Inverted JSON (Chunk Sweep)</h2>
             <div class="chart-legend">
               <span><span class="legend-dot" style="background:#1d4ed8;"></span><span id="legend-passages">Passages Count</span></span>
-              <span><span class="legend-dot" style="background:#0f766e;"></span><span id="legend-gzip">Gzip Index KB</span></span>
+              <span><span class="legend-dot" style="background:#047857;"></span><span id="legend-gzip">Gzip Index KB</span></span>
             </div>
             <svg id="chart-chunk" viewBox="0 0 460 215" width="100%" height="215" role="img" aria-label="Chunk size vs gzip footprint chart"></svg>
           </div>
@@ -303,7 +378,7 @@
           <div class="chart-card">
             <h2 class="chart-title" id="title-budget-breakeven">Monthly Cost Break-Even: Custom Vectorize vs Cloudflare AI Search</h2>
             <div class="chart-legend">
-              <span><span class="legend-dot" style="background:#0f766e;"></span><span id="legend-budget-custom">Custom Vectorize + Static Fallback ($0 within free caps)</span></span>
+              <span><span class="legend-dot" style="background:#047857;"></span><span id="legend-budget-custom">Custom Vectorize + Static Fallback ($0 within free caps)</span></span>
               <span><span class="legend-dot" style="background:#b45309;"></span><span id="legend-budget-aisearch">Cloudflare AI Search ($0 up to 1k/mo, $0.75/1k after)</span></span>
             </div>
             <svg id="chart-budget" viewBox="0 0 640 145" width="100%" height="145" role="img" aria-label="Monthly cost break-even chart"></svg>
@@ -346,7 +421,7 @@
       </section>
 
       <footer class="site-footer">
-        <span id="footer-seed-note">static-rag-bench v1.1.0 · Deterministic Seed 20261214 · MIT License</span>
+        <span id="footer-seed-note">static-rag-bench v1.2.0 · Zero-Judge Retrieval &amp; Edge Budget Lab · MIT License</span>
         <div class="footer-links">
           <a id="footer-repo-link" href="https://github.com/Liyuk/static-rag-bench" target="_blank" rel="noreferrer">Liyuk/static-rag-bench</a>
           <span>·</span>

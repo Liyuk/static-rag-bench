@@ -1,0 +1,29 @@
+name: Framework or Edge Adapter Request
+description: Request support for a static-site generator (Zola, Eleventy, Hexo, Sphinx, etc.) or edge runtime adapter
+title: "[Adapter]: "
+labels: ["enhancement", "adapter"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Request frontmatter/routing support for another static-site generator or edge deployment target.
+  - type: input
+    id: framework
+    attributes:
+      label: Static-Site Generator or Edge Runtime
+      placeholder: "e.g., Eleventy (11ty), Zola, Hexo, Vercel Edge, Deno Deploy"
+    validations:
+      required: true
+  - type: textarea
+    id: frontmatter
+    attributes:
+      label: Sample Frontmatter & Directory Layout
+      description: Paste a representative Markdown/MDX frontmatter header and file-to-URL convention.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Locale, Draft, or Routing Notes
+      description: How are drafts, i18n routes, tags, or current-page URLs represented?

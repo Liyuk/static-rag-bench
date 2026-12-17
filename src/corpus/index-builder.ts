@@ -1,6 +1,7 @@
 import { chunkDocument, type ChunkOptions } from './chunker.ts';
 import { tokenizeUnique } from './tokenizer.ts';
 import type {
+  ChunkMode,
   CleanContextDocument,
   CompactChatIndex,
   IndexedDocumentRecord,
@@ -38,7 +39,7 @@ function compileCompactIndex(
     passageTermIds: number[][];
   }>,
   locale: Locale | 'multi',
-  chunkConfig: { chunkSize: number; overlap: number; maxPassagesPerDoc: number },
+  chunkConfig: { chunkSize: number; overlap: number; maxPassagesPerDoc: number; chunkMode?: ChunkMode },
 ): CompactChatIndex {
   const globalVocab = [
     ...new Set(indexedEntries.flatMap((entry) => entry.vocabulary)),
@@ -131,6 +132,7 @@ export function buildCorpusArtifacts(
   const overlap = options.overlap ?? 0;
   const maxPassagesPerDoc = options.maxPassagesPerDoc ?? Number.POSITIVE_INFINITY;
   const includeDrafts = options.includeDrafts ?? false;
+  const chunkMode: ChunkMode = options.chunkMode ?? 'heading';
 
   const activeDocs = documents.filter((doc) => includeDrafts || !doc.draft);
   const passages: PassageRecord[] = [];
@@ -150,6 +152,7 @@ export function buildCorpusArtifacts(
       overlap,
       maxPassagesPerDoc,
       minChunkLength: options.minChunkLength,
+      chunkMode,
     });
     if (chunked.passages.length === 0) continue;
 
@@ -201,6 +204,7 @@ export function buildCorpusArtifacts(
     chunkSize,
     overlap,
     maxPassagesPerDoc: Number.isFinite(maxPassagesPerDoc) ? maxPassagesPerDoc : 0,
+    chunkMode,
   };
 
   return {

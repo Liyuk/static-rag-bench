@@ -2,6 +2,8 @@ export type Locale = 'zh-CN' | 'en';
 
 export type FrameworkFlavor = 'astro' | 'vitepress' | 'docusaurus' | 'hugo' | 'markdown';
 
+export type ChunkMode = 'heading' | 'fixed' | 'sliding';
+
 export interface SourceDocument {
   id: string;
   url: string;
@@ -75,6 +77,7 @@ export interface CompactChatIndex {
     chunkSize: number;
     overlap: number;
     maxPassagesPerDoc: number;
+    chunkMode?: ChunkMode;
   };
   vocabulary: string;
   vocabularyOffsets: number[];

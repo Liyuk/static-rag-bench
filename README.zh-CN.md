@@ -2,7 +2,7 @@
 
 [English README](./README.md) · [在线交互演示 (中文)](https://liyuk.github.io/static-rag-bench/?lang=zh) · [Live Playground (EN)](https://liyuk.github.io/static-rag-bench/?lang=en) · [竞品对比矩阵](./docs/COMPETITIVE_LANDSCAPE.md) · [项目故事](./docs/PROJECT_STORY.md)
 
-**面向静态站点与边缘函数的零 LLM 裁判双语检索、拒答门槛、路由合同与 Cloudflare 免费额度评测工具（`v1.1.0`）。**
+**面向静态站点与边缘函数的零 LLM 裁判双语检索、拒答门槛、路由合同与 Cloudflare 免费额度评测工具（`v1.2.0`）。**
 
 静态搜索工具（Pagefind、MiniSearch）只解决词面查找；Python RAG 评测库（Ragas、DeepEval）需要付费调用大模型裁判，且对汉字双字词切分、静态索引 gzip 体积以及 Cloudflare Vectorize 的 500 万存储维度上限一无所知。`static-rag-bench` 让你在开通向量库之前先在本地跑清答案：
 
@@ -10,16 +10,17 @@
 
 ![实时对比静态 BM25、稠密向量与混合 RRF 检索的中文交互演示](./docs/screenshots/hero-zh.webp)
 
-*交互演示页现已全面支持右上角 `中文 / EN` 一键切换与 `?lang=zh|en` 直达参数，并内置「**3 步快速接入**」抽屉（复制 `ingest`、`eval` 门禁与 `adapters/cloudflare-pages/chat.ts` 挂载代码，直达 [Liyuk/astro-fourfold](https://github.com/Liyuk/astro-fourfold) 与 [liyuk.com 工程笔记](https://liyuk.com)）。*
+*交互演示页采用技术实验笔记本视觉风格，支持右上角 `中文 / EN` 一键切换与 `?lang=zh|en` 直达，新增 **100% 浏览器本地 BYO-Markdown 语料导入**（直接拖入 `.md` / `.mdx` / `.txt` 切换 `heading` / `fixed` / `sliding` 切段、实时核算 Cloudflare Pages `25 MiB` 静态资源上限并支持一键「恢复示例语料」），以及内置「**3 步快速接入**」抽屉（直达 [Liyuk/astro-fourfold](https://github.com/Liyuk/astro-fourfold) 与 [liyuk.com 工程笔记](https://liyuk.com)）。*
 
 ---
 
 ## 核心能力
 
-1. **无框架依赖的双语语料摄取与切段（`src/corpus/`）**
-   - 统一解析 **Astro** YAML、**Hugo** TOML（`+++`）/ JSON、**Docusaurus**、**VitePress** 与纯 Markdown，默认隔离 `draft: true` 与 `_template*` 文件。
+1. **无框架依赖的双语语料摄取与浏览器本地导入工作台（`src/corpus/`）**
+   - 统一解析 **Astro** YAML、**Hugo** TOML（`+++`）/ JSON、**Docusaurus**、**VitePress** 与纯 Markdown / `.txt`，CLI 构建默认隔离 `draft: true` 与 `_template*` 文件。
    - **双语分词器**：汉字连续双字词（零外部词库）+ **Porter-light 英文轻量化词干**（保护 `rag`、`rrf`、`bm25`、`kv` 等缩写）+ 中英文停用词过滤。
-   - 支持 `300` / `600` / `1200` 字符与重叠切段、保留 `H1-H6` 标题面包屑、每篇代表片段上限、逐段计算纯 TypeScript **SHA-256 `content_hash`**，并输出 varint+差值压缩的 `chat-index.json`、单篇 `/chat-context/*.json`、`vector-sync-manifest.json` 及真实 `gzip KB`。
+   - 支持 **`heading`（标题感知）**、**`fixed`（定长窗口）** 与 **`sliding`（滑动重叠）** 三种切段模式与 `300` / `600` / `1200` 字符窗口，逐段计算纯 TypeScript **SHA-256 `content_hash`**，输出 varint+差值压缩 `chat-index.json`、单篇 `/chat-context/*.json`、`vector-sync-manifest.json` 与 Cloudflare Pages **`25 MiB`** 上限占比测算。
+   - **零上传本地 BYO-Markdown 评测**：在演练场直接拖入本地 `.md` / `.mdx` / `.txt` 文件，实时在浏览器内构建 BM25 + 256 维混合 RRF 索引并查看 Top-3 / Top-5 命中与得分，随时点击「恢复示例语料」切回基准。
 2. **多策略检索与路由合同保护（`src/retrieval/`）**
    - **静态 Okapi BM25 + 字段加权**（标题 `×5`、关键词 `×2.5`、简介 `×2`、`min(3, |q|)` 重合门槛），内置精确 `#标签` 与 `<=12` 字符短主题直达豁免。
    - **可插拔向量检索接口**：支持 `Ollama`、`Workers AI`、`OpenAI 兼容`、`Precomputed JSON` 与零网络确定性双语嵌入器（`DeterministicBilingualEmbedder`），强制校验 `provider/model@dimensions` 指纹防混用。
@@ -55,7 +56,7 @@
 git clone https://github.com/Liyuk/static-rag-bench.git
 cd static-rag-bench
 npm ci
-npm run check       # tsc --noEmit + 19 项单元与集成测试
+npm run check       # tsc --noEmit + 21 项单元与集成测试
 npm run build:demo  # 重新编译 docs/lib 与 docs/data/ 演示数据包
 ```
 

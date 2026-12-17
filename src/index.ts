@@ -31,6 +31,14 @@ export {
   ingestCorpusDirectory,
 } from './corpus/ingester.ts';
 export {
+  CLOUDFLARE_PAGES_MAX_ASSET_BYTES,
+  isSupportedMarkdownFileName,
+  estimateGzipBytesFallback,
+  measureBrowserIndexFootprint,
+  parseBrowserMarkdownFiles,
+  ingestBrowserMarkdownFiles,
+} from './corpus/local-ingest.ts';
+export {
   DEFAULT_MIN_MATCHING_TERMS,
   isCurrentPageQuestion,
   isShortTopicQuery,

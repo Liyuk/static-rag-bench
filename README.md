@@ -2,7 +2,7 @@
 
 [中文说明](./README.zh-CN.md) · [Live Playground (EN)](https://liyuk.github.io/static-rag-bench/?lang=en) · [在线演示 (中文)](https://liyuk.github.io/static-rag-bench/?lang=zh) · [Competitive Landscape](./docs/COMPETITIVE_LANDSCAPE.md) · [Project Story](./docs/PROJECT_STORY.md)
 
-**Zero-LLM-judge bilingual retrieval, abstention gate, routing contract, and Cloudflare free-tier benchmark for static-site RAG (`v1.1.0`).**
+**Zero-LLM-judge bilingual retrieval, abstention gate, routing contract, and Cloudflare free-tier benchmark for static-site RAG (`v1.2.0`).**
 
 Most static-site search tools (Pagefind, MiniSearch, FlexSearch) stop at lexical lookup, while Python RAG evaluation frameworks (Ragas, DeepEval) require paid judge LLM calls and know nothing about CJK bigrams, gzipped static index size, or Cloudflare Vectorize's 5M-dimension ceiling. `static-rag-bench` answers one practical question offline before you provision a vector database:
 
@@ -10,16 +10,17 @@ Most static-site search tools (Pagefind, MiniSearch, FlexSearch) stop at lexical
 
 ![Live Query Playground comparing Static BM25, Dense Cosine, and Hybrid RRF k=60](./docs/screenshots/hero.webp)
 
-*Also available in full Simplified Chinese via the top-bar `中文 / EN` toggle or [`?lang=zh`](https://liyuk.github.io/static-rag-bench/?lang=zh) ([preview](./docs/screenshots/hero-zh.webp)), with a copy-ready **Deploy in 3 Steps** adoption drawer linking [Liyuk/astro-fourfold](https://github.com/Liyuk/astro-fourfold) and [liyuk.com FIELD NOTES](https://liyuk.com).*
+*Also available in full Simplified Chinese via the top-bar `中文 / EN` toggle or [`?lang=zh`](https://liyuk.github.io/static-rag-bench/?lang=zh) ([preview](./docs/screenshots/hero-zh.webp)), featuring a **100% browser-local Bring-Your-Own-Markdown workbench** (drop `.md` / `.mdx` / `.txt` files, test `heading` / `fixed` / `sliding` chunking against Cloudflare Pages' `25 MiB` static-asset ceiling, and restore the 32-article sample corpus in one click) plus a copy-ready **Deploy in 3 Steps** drawer linking [Liyuk/astro-fourfold](https://github.com/Liyuk/astro-fourfold) and [liyuk.com FIELD NOTES](https://liyuk.com).*
 
 ---
 
 ## Key Capabilities
 
-1. **Framework-Agnostic Bilingual Corpus Ingester (`src/corpus/`)**
-   - Parses **Astro** YAML, **Hugo** TOML (`+++`) / JSON, **Docusaurus**, **VitePress**, and plain Markdown (H1 fallback) while excluding `draft: true` and `_template*` files.
+1. **Framework-Agnostic Bilingual Corpus Ingester & Browser-Local Workbench (`src/corpus/`)**
+   - Parses **Astro** YAML, **Hugo** TOML (`+++`) / JSON, **Docusaurus**, **VitePress**, plain Markdown (H1 fallback), and `.txt` notes while excluding `draft: true` and `_template*` files in CLI/CI builds.
    - Bilingual tokenizer combining **CJK overlapping bigrams** (zero external dictionary) + **Porter-light suffix normalization** (protecting acronyms like `rag`, `rrf`, `bm25`, `kv`) + EN/ZH query stop-term filtering.
-   - Configurable heading-aware chunking (`300`, `600`, `1200` chars with sentence-boundary overlap and optional representative excerpt cap), computing pure-TS **SHA-256 `content_hash`** per passage and emitting compact varint+delta `chat-index.json`, per-page `/chat-context/*.json`, `vector-sync-manifest.json`, and real `gzip KB`.
+   - Configurable chunking modes (**`heading`**, **`fixed`**, and **`sliding`**) across `300` / `600` / `1200` char windows with optional representative excerpt caps, pure-TS **SHA-256 `content_hash`** per passage, compact varint+delta `chat-index.json`, per-page `/chat-context/*.json`, `vector-sync-manifest.json`, and exact uncompressed + gzipped footprint measurement against Cloudflare Pages' **`25 MiB`** static-asset ceiling.
+   - **Zero-Upload Browser BYO-Markdown**: Drop local `.md`, `.mdx`, or `.txt` files directly in the live playground to build a BM25 + 256d Hybrid RRF index locally in memory, inspect Top-3/Top-5 chunks & scores, and switch back with **Restore Sample Corpus**.
 2. **Multi-Strategy Retrievers & Routing Contracts (`src/retrieval/`)**
    - **Static Okapi BM25 + Field Boost** (`title × 5`, `keywords × 2.5`, `description × 2`, `passage × 1`, `min(3, |q|)` overlap floor) with exact `#tag` & short-topic `<= 12`-char bypass.
    - **Pluggable Dense Vector Retriever** with `provider/model@dimensions` fingerprint locking (`OllamaEmbedder`, `WorkersAIEmbedder`, `OpenAICompatibleEmbedder`, `PrecomputedJsonEmbedder`, and built-in zero-network `DeterministicBilingualEmbedder`).
@@ -61,7 +62,7 @@ Frozen corpus: **32 bilingual articles** (16 `zh-CN` + 16 `en`), **48 labeled ev
 git clone https://github.com/Liyuk/static-rag-bench.git
 cd static-rag-bench
 npm ci
-npm run check       # tsc --noEmit + node --test (19 tests)
+npm run check       # tsc --noEmit + node --test (21 tests)
 npm run build:demo  # Rebuilds docs/lib + docs/data/ JSON payloads
 ```
 

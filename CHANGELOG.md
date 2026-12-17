@@ -2,6 +2,14 @@
 
 All notable changes to `static-rag-bench` are documented in this file.
 
+## [1.2.0] - 2026-12-17
+
+### Added
+- **100% Browser-Local BYO-Markdown Workbench (`src/corpus/local-ingest.ts`, `docs/`)**: Added a zero-upload drag-and-drop / multi-file `.md`, `.mdx`, and `.txt` dropzone in the live playground. Dropping or selecting local files immediately runs in-browser frontmatter parsing, chunking (`heading`, `fixed`, or `sliding` modes), Varint BM25 + 256d Hybrid RRF indexing, exact uncompressed & gzipped (`CompressionStream` with fallback estimator) index size telemetry against Cloudflare Pages' `25 MiB` static-asset ceiling, Top-3/Top-5 live query inspection, and a one-click **Restore Sample Corpus / 恢复示例语料** control.
+- **Windowed Chunking Modes (`src/corpus/chunker.ts`, `src/corpus/index-builder.ts`)**: Extended `chunkDocument` and `buildCorpusArtifacts` with `chunkMode: 'heading' | 'fixed' | 'sliding'` while preserving deterministic `heading`-mode outputs for existing frozen-corpus benchmarks.
+- **Technical Lab Notebook Visual Identity (`docs/index.html`, `docs/styles.css`, `src/demo/i18n.ts`)**: Applied `#F6F8FB` lab-notebook paper, `#1D4ED8` precision cobalt, `#047857` verified emerald, a calibrated graph-paper grid header, and monospaced benchmark metric strips; removed `Seed` / `演示种子` header/footer clutter while maintaining strict EN/ZH bilingual parity.
+- **Open-Source Packaging & Documentation**: Added npm `"files"` allowlist to `package.json` (excluding `docs/`, screenshots, and dev artifacts from `npm pack`), `CONTRIBUTING.md`, `SECURITY.md`, `.github/ISSUE_TEMPLATE/{bug-report.yml,framework-adapter.yml,config.yml}`, expanded `docs/PROJECT_STORY.md` (`9,052` chars), and unit tests in `tests/local-ingest.test.ts` (`21/21` passing).
+
 ## [1.1.0] - 2026-12-14
 
 ### Added
